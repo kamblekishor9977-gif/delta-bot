@@ -6,7 +6,7 @@ import numpy as np
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
-# --- RENDER PORT BINDING FIX (Web Service Requirement) ---
+# --- RENDER PORT BINDING FIX ---
 class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -14,28 +14,24 @@ class SimpleHandler(BaseHTTPRequestHandler):
         self.wfile.write(b"KK Signal System V2 Bot is Live & Running!")
         
     def log_message(self, format, *args):
-        return # Suppress HTTP access logs to keep console clean
+        return
 
 def run_web_server():
     port = int(os.environ.get("PORT", 10000))
     server = HTTPServer(('0.0.0.0', port), SimpleHandler)
-    print(f"🌐 Dummy Web Server started on port {port} to satisfy Render.")
+    print(f"🌐 Dummy Web Server started on port {port} to satisfy Render.", flush=True)
     server.serve_forever()
 
-# Start the tiny web server in a background thread so Render stays happy
 threading.Thread(target=run_web_server, daemon=True).start()
 # ---------------------------------------------------------
 
-# Delta Exchange Credentials
 API_KEY = os.getenv("DELTA_API_KEY")
 API_SECRET = os.getenv("DELTA_API_SECRET")
 BASE_URL = "https://api.delta.exchange"
 
-# Settings
 SYMBOL = "BTCUSD"
 RESOLUTION = "5m"
 
-# Risk Reward Targets (RR)
 RR1, RR2, RR3, RR4, RR5 = 1.0, 2.0, 3.0, 4.0, 5.0
 
 def fetch_candles(symbol, resolution, limit=100):
@@ -53,11 +49,10 @@ def fetch_candles(symbol, resolution, limit=100):
             df = df.sort_values('time').reset_index(drop=True)
             return df
     except Exception as e:
-        print(f"Candle Fetch Error: {e}")
+        print(f"Candle Fetch Error: {e}", flush=True)
     return None
 
 def fetch_prev_day_levels(symbol):
-    """Previous Day High, Low, Close derived from Daily Candles"""
     df_d = fetch_candles(symbol, "1d", limit=3)
     if df_d is not None and len(df_d) >= 2:
         prev_day = df_d.iloc[-2]
@@ -68,7 +63,6 @@ def calculate_pivots(high_d, low_d, close_d):
     if None in (high_d, low_d, close_d):
         return {}
     
-    # Standard Pivots
     p_std = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
@@ -77,7 +71,6 @@ def calculate_pivots(high_d, low_d, close_d):
     r3_std = high_d + 2 * (p_std - low_d)
     s3_std = high_d - 2 * (high_d - low_d)
 
-    # Fibonacci Pivots
     rng = high_d - low_d
     p_fib = p_std
     r1_fib = p_fib + (rng * 0.382)
@@ -95,7 +88,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Bot Online & Monitoring Delta Exchange...")
+    print("🚀 KK Signal System V2 - Bot Online & Monitoring Delta Exchange...", flush=True)
     
     pos = 0  # 0: NEUTRAL, 1: LONG, -1: SHORT
     sl = None
@@ -117,14 +110,12 @@ def run_kk_signal_system():
                 is_green = c > o
                 is_red = c < o
 
-                # Touch/Crossover Support Check
                 near_support = False
                 for s in pivots['s_fib'] + pivots['s_std']:
                     if (prev_c <= s and c > s) or (l <= s and c > s):
                         near_support = True
                         break
 
-                # Touch/Crossover Resistance Check
                 near_resist = False
                 for r in pivots['r_fib'] + pivots['r_std']:
                     if (prev_c >= r and c < r) or (h >= r and c < r):
@@ -134,7 +125,6 @@ def run_kk_signal_system():
                 raw_buy = is_green and near_support
                 raw_sell = is_red and near_resist
 
-                # Stop Loss Hit Check
                 hit_sl = False
                 if sl is not None:
                     if pos == 1 and l <= sl:
@@ -143,7 +133,7 @@ def run_kk_signal_system():
                         hit_sl = True
 
                 if hit_sl:
-                    print(f"❌ STOP LOSS HIT at {c}! Position Reset.")
+                    print(f"❌ STOP LOSS HIT at {c}! Position Reset.", flush=True)
                     pos, sl, entry_price = 0, None, None
 
                 cur_pos = 0 if hit_sl else pos
@@ -158,16 +148,16 @@ def run_kk_signal_system():
                     sl = l
                     entry_price = c
                     risk = abs(entry_price - sl)
-                    print(f"\n🟢 BUY SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}")
-                    print(f"🎯 Targets -> T1: {entry_price+(risk*RR1):.2f} | T2: {entry_price+(risk*RR2):.2f} | T3: {entry_price+(risk*RR3):.2f}")
+                    print(f"\n🟢 BUY SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
+                    print(f"🎯 Targets -> T1: {entry_price+(risk*RR1):.2f} | T2: {entry_price+(risk*RR2):.2f} | T3: {entry_price+(risk*RR3):.2f}", flush=True)
 
                 elif sell_cond:
                     pos = -1
                     sl = h
                     entry_price = c
                     risk = abs(entry_price - sl)
-                    print(f"\n🔴 SELL SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}")
-                    print(f"🎯 Targets -> T1: {entry_price-(risk*RR1):.2f} | T2: {entry_price-(risk*RR2):.2f} | T3: {entry_price-(risk*RR3):.2f}")
+                    print(f"\n🔴 SELL SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
+                    print(f"🎯 Targets -> T1: {entry_price-(risk*RR1):.2f} | T2: {entry_price-(risk*RR2):.2f} | T3: {entry_price-(risk*RR3):.2f}", flush=True)
 
                 else:
                     pos = cur_pos
@@ -175,12 +165,12 @@ def run_kk_signal_system():
                     entry_price = cur_entry
 
                 status = "LONG 🟢" if pos == 1 else ("SHORT 🔴" if pos == -1 else "NEUTRAL ⚪")
-                print(f"[{time.strftime('%H:%M:%S')}] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}")
+                print(f"[{time.strftime('%H:%M:%S')}] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
 
-            time.sleep(30) # Scan every 30 seconds
+            time.sleep(30)
 
         except Exception as e:
-            print(f"Error in Loop: {e}")
+            print(f"Error in Loop: {e}", flush=True)
             time.sleep(10)
 
 if __name__ == "__main__":

@@ -35,14 +35,24 @@ RR1, RR2, RR3 = 1.0, 2.0, 3.0
 
 def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
-    params = {"resolution": resolution, "symbol": symbol, "limit": limit}
+    
+    # Delta Exchange API sathi start ani end timestamp calculate karu
+    end_time = int(time.time())
+    start_time = end_time - (3 * 24 * 60 * 60)  # Magchya 3 divasacha data
+    
+    params = {
+        "resolution": resolution,
+        "symbol": symbol,
+        "start": start_time,
+        "end": end_time
+    }
     try:
         response = requests.get(url, params=params)
         print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
         res = response.json()
         print(f"API Response: {res}", flush=True)
         
-        if res.get("success"):
+        if res.get("success") and res.get("result"):
             df = pd.DataFrame(res["result"])
             df['time'] = pd.to_datetime(df['time'], unit='s')
             df['open'] = df['open'].astype(float)
@@ -182,4 +192,4 @@ if __name__ == "__main__":
     
     # Main Bot loop
     run_kk_signal_system()
-                
+    

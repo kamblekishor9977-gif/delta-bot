@@ -37,7 +37,11 @@ def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
     params = {"resolution": resolution, "symbol": symbol, "limit": limit}
     try:
-        res = requests.get(url, params=params).json()
+        response = requests.get(url, params=params)
+        print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
+        res = response.json()
+        print(f"API Response: {res}", flush=True)
+        
         if res.get("success"):
             df = pd.DataFrame(res["result"])
             df['time'] = pd.to_datetime(df['time'], unit='s')
@@ -48,7 +52,7 @@ def fetch_candles(symbol, resolution, limit=100):
             df = df.sort_values('time').reset_index(drop=True)
             return df
     except Exception as e:
-        print(f"Candle Fetch Error: {e}", flush=True)
+        print(f"Candle Fetch Exception: {e}", flush=True)
     return None
 
 def fetch_prev_day_levels(symbol):
@@ -178,4 +182,4 @@ if __name__ == "__main__":
     
     # Main Bot loop
     run_kk_signal_system()
-    
+                

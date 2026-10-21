@@ -118,7 +118,6 @@ def run_kk_signal_system():
                 near_resist = False
                 for r in pivots['r_fib'] + pivots['r_std']:
                     if (prev_c >= r and c < r) or (h >= r and c < r):
-                        near_resist = Test = True
                         near_resist = True
                         break
 
@@ -163,9 +162,9 @@ def run_kk_signal_system():
                     entry_price = cur_entry
 
                 status = "LONG 🟢" if pos == 1 else ("SHORT 🔴" if pos == -1 else "NEUTRAL ⚪")
-                print(f"[{time.strftime('%H:%M:%S')] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
+                print(f"[{time.strftime('%H:%M:%S')}] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
             else:
-                print(f"[{time.strftime('%H:%M:%S')] Warning: Failed to fetch candles or pivots.", flush=True)
+                print(f"[{time.strftime('%H:%M:%S')}] Warning: Failed to fetch candles or pivots.", flush=True)
 
             time.sleep(30)
 
@@ -174,9 +173,9 @@ def run_kk_signal_system():
             time.sleep(10)
 
 if __name__ == "__main__":
-    # Start web server in background thread
+    # Web server backend thread
     threading.Thread(target=run_web_server, daemon=True).start()
     
-    # Start the main trading bot loop directly in the main thread
+    # Main Bot loop
     run_kk_signal_system()
     

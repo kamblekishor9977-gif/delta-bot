@@ -1,4 +1,4 @@
 delta-rest-client
 pandas
-pandas-ta
+ccxt
 requests

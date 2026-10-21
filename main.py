@@ -3,6 +3,28 @@ import time
 import requests
 import pandas as pd
 import numpy as np
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
+
+# --- RENDER PORT BINDING FIX (Web Service Requirement) ---
+class SimpleHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"KK Signal System V2 Bot is Live & Running!")
+        
+    def log_message(self, format, *args):
+        return # Suppress HTTP access logs to keep console clean
+
+def run_web_server():
+    port = int(os.environ.get("PORT", 10000))
+    server = HTTPServer(('0.0.0.0', port), SimpleHandler)
+    print(f"🌐 Dummy Web Server started on port {port} to satisfy Render.")
+    server.serve_forever()
+
+# Start the tiny web server in a background thread so Render stays happy
+threading.Thread(target=run_web_server, daemon=True).start()
+# ---------------------------------------------------------
 
 # Delta Exchange Credentials
 API_KEY = os.getenv("DELTA_API_KEY")
@@ -163,4 +185,4 @@ def run_kk_signal_system():
 
 if __name__ == "__main__":
     run_kk_signal_system()
-                
+    

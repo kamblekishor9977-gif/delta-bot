@@ -22,7 +22,6 @@ def run_web_server():
     print(f"🌐 Dummy Web Server started on port {port} to satisfy Render.", flush=True)
     server.serve_forever()
 
-threading.Thread(target=run_web_server, daemon=True).start()
 # ---------------------------------------------------------
 
 API_KEY = os.getenv("DELTA_API_KEY")
@@ -32,7 +31,7 @@ BASE_URL = "https://api.delta.exchange"
 SYMBOL = "BTCUSD"
 RESOLUTION = "5m"
 
-RR1, RR2, RR3, RR4, RR5 = 1.0, 2.0, 3.0, 4.0, 5.0
+RR1, RR2, RR3 = 1.0, 2.0, 3.0
 
 def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
@@ -119,6 +118,7 @@ def run_kk_signal_system():
                 near_resist = False
                 for r in pivots['r_fib'] + pivots['r_std']:
                     if (prev_c >= r and c < r) or (h >= r and c < r):
+                        near_resist = Test = True
                         near_resist = True
                         break
 
@@ -149,7 +149,6 @@ def run_kk_signal_system():
                     entry_price = c
                     risk = abs(entry_price - sl)
                     print(f"\n🟢 BUY SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
-                    print(f"🎯 Targets -> T1: {entry_price+(risk*RR1):.2f} | T2: {entry_price+(risk*RR2):.2f} | T3: {entry_price+(risk*RR3):.2f}", flush=True)
 
                 elif sell_cond:
                     pos = -1
@@ -157,7 +156,6 @@ def run_kk_signal_system():
                     entry_price = c
                     risk = abs(entry_price - sl)
                     print(f"\n🔴 SELL SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
-                    print(f"🎯 Targets -> T1: {entry_price-(risk*RR1):.2f} | T2: {entry_price-(risk*RR2):.2f} | T3: {entry_price-(risk*RR3):.2f}", flush=True)
 
                 else:
                     pos = cur_pos
@@ -165,7 +163,9 @@ def run_kk_signal_system():
                     entry_price = cur_entry
 
                 status = "LONG 🟢" if pos == 1 else ("SHORT 🔴" if pos == -1 else "NEUTRAL ⚪")
-                print(f"[{time.strftime('%H:%M:%S')}] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
+                print(f"[{time.strftime('%H:%M:%S')] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
+            else:
+                print(f"[{time.strftime('%H:%M:%S')] Warning: Failed to fetch candles or pivots.", flush=True)
 
             time.sleep(30)
 
@@ -174,5 +174,9 @@ def run_kk_signal_system():
             time.sleep(10)
 
 if __name__ == "__main__":
+    # Start web server in background thread
+    threading.Thread(target=run_web_server, daemon=True).start()
+    
+    # Start the main trading bot loop directly in the main thread
     run_kk_signal_system()
     

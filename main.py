@@ -32,11 +32,16 @@ def fetch_market_data(symbol=SYMBOL):
     url = f"{BASE_URL}/v2/tickers"
     try:
         response = requests.get(url)
+        print(f"Tickers Status Code: {response.status_code}", flush=True)
         res = response.json()
+        
         if res.get("success") and res.get("result"):
+            found_symbols = []
             for item in res["result"]:
-                if item.get("symbol") == symbol:
-                    close_p = float(item.get("close", 0) or item.get("spot_price", 0))
+                sym = item.get("symbol")
+                found_symbols.append(sym)
+                if sym == symbol:
+                    close_p = float(item.get("close", 0) or item.get("spot_price", 0) or item.get("mark_price", 0))
                     high_p = float(item.get("high", 0) or close_p)
                     low_p = float(item.get("low", 0) or close_p)
                     open_p = float(item.get("open", 0) or close_p)
@@ -46,8 +51,11 @@ def fetch_market_data(symbol=SYMBOL):
                         "low": low_p,
                         "open": open_p
                     }
+            print(f"Symbol {symbol} not found! Available first 5 symbols: {found_symbols[:5]}", flush=True)
+        else:
+            print(f"Tickers API Error Response: {res}", flush=True)
     except Exception as e:
-        print("Market Data Fetch Exception:", flush=True)
+        print(f"Market Data Fetch Exception: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -81,7 +89,7 @@ def calculate_pivots(high_d, low_d, close_d):
 def run_kk_signal_system():
     print("🚀 KK Signal System V2 - Bot Online & Monitoring Delta Exchange...", flush=True)
     
-    pos = 0  # 0: NEUTRAL, 1: LONG, -1: SHORT
+    pos = 0  
     sl = None
     entry_price = None
 
@@ -146,8 +154,7 @@ def run_kk_signal_system():
                     sl = cur_sl
                     entry_price = cur_entry
 
-                status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print("BTCUSD Close price and Status checked successfully.", flush=True)
+                print(f"Market Data OK | Close: {c} | Status Checked.", flush=True)
             else:
                 print("Warning: Failed to fetch market data.", flush=True)
 

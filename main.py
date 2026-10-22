@@ -21,8 +21,11 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_candles():
-    """Fetches latest 5m candles with limit parameter to prevent 400 Bad Request"""
-    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT&limit=10"
+    """Fetches latest 5m candles by passing required start and end timestamps"""
+    end_time = int(time.time())
+    start_time = end_time - (3600 * 6)  # मागील ६ तासांचा डेटा
+    
+    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT&start={start_time}&end={end_time}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
         "Accept": "application/json"
@@ -65,7 +68,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Limit Parameter Added!", flush=True)
+    print("🚀 KK Signal System V2 - Start/End Timestamps Added!", flush=True)
     
     pos = 0  
     sl = None

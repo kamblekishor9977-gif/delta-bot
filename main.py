@@ -17,13 +17,13 @@ class SimpleHandler(BaseHTTPRequestHandler):
 def run_web_server():
     port = int(os.environ.get("PORT", 10000))
     server = HTTPServer(('0.0.0.0', port), SimpleHandler)
-    print("🌐 Dummy Web Server started to satisfy Render.", flush=True)
+    print("🌐 Web Server started on Render.", flush=True)
     server.serve_forever()
 
 # ---------------------------------------------------------
 
 BASE_URL = "https://api.delta.exchange"
-PRODUCT_ID = "27"  # BTCUSD Contract
+PRODUCT_ID = "27"  # BTCUSD Contract ID
 
 def fetch_market_data():
     url = f"{BASE_URL}/v2/tickers"
@@ -50,7 +50,7 @@ def fetch_market_data():
                         "open": open_p
                     }
     except Exception as e:
-        print(f"Fetch Exception: {e}", flush=True)
+        print(f"Fetch Error: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -77,7 +77,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Standardized Logic Active...", flush=True)
+    print("🚀 KK Signal System V2 Started & 30s Live Logger Active!", flush=True)
     
     pos = 0  
     sl = None
@@ -87,28 +87,25 @@ def run_kk_signal_system():
             data = fetch_market_data()
             if data:
                 h, l, c, o = data["high"], data["low"], data["close"], data["open"]
+                
                 pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
                 is_red   = c < o
 
-                # Exact Support Touch condition
                 near_support = False
                 for s in pivots["supports"]:
                     if l <= s and c > s:
                         near_support = True
                         break
 
-                # Exact Resistance Touch condition
                 near_resist = False
                 for r in pivots["resistances"]:
                     if h >= r and c < r:
                         near_resist = True
                         break
 
-                # BUY needs Green Candle + Support Touch
                 raw_buy  = is_green and near_support
-                # SELL needs Red Candle + Resistance Touch
                 raw_sell = is_red and near_resist
 
                 # SL Check
@@ -120,27 +117,31 @@ def run_kk_signal_system():
                         hit_sl = True
 
                 if hit_sl:
-                    print("❌ STOP LOSS HIT! Resetting Position.", flush=True)
+                    print(f"❌ STOP LOSS HIT! Price: {c} | Position Reset to NEUTRAL", flush=True)
                     pos, sl = 0, None
 
-                # Generate signals matching TradingView exact rules
+                # Generate signals only when position is Neutral
                 if pos == 0:
                     if raw_buy:
                         pos = 1
                         sl = l
-                        print(f"🟢 BUY SIGNAL GENERATED! | Close: {c} | SL: {sl}", flush=True)
+                        print(f"🟢 BUY SIGNAL GENERATED! | Close Price: {c} | Stop Loss: {sl}", flush=True)
                     elif raw_sell:
                         pos = -1
                         sl = h
-                        print(f"🔴 SELL SIGNAL GENERATED! | Close: {c} | SL: {sl}", flush=True)
+                        print(f"🔴 SELL SIGNAL GENERATED! | Close Price: {c} | Stop Loss: {sl}", flush=True)
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
+                
+                # Every 30 seconds price & status log
                 print(f"Symbol: BTCUSD | Close: {c} | Status: {status}", flush=True)
-            
+            else:
+                print("⚠️ Warning: Failed to fetch market data from Delta.", flush=True)
+
             time.sleep(30)
 
         except Exception as e:
-            print(f"Error in Loop: {e}", flush=True)
+            print(f"⚠️ Loop Exception: {e}", flush=True)
             time.sleep(10)
 
 if __name__ == "__main__":

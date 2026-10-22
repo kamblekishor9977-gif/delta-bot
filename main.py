@@ -21,23 +21,30 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_candles():
-    """Fetches latest 5m candles to calculate exact Pivots and Crossovers"""
+    """Fetches latest 5m candles with proper headers to prevent JSON decode error"""
     url = f"{BASE_URL}/v2/ohlcv/candles?resolution=5m&symbol=BTCUSDT"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "Accept": "application/json"
+    }
     try:
-        res = requests.get(url, timeout=10).json()
-        if res.get("success") and res.get("result"):
-            candles = res["result"]
-            if len(candles) >= 2:
-                # Last completed candle and current running candle
-                prev_c = candles[-2]
-                curr_c = candles[-1]
-                return {
-                    "prev_close": float(prev_c["close"]),
-                    "curr_open": float(curr_c["open"]),
-                    "curr_close": float(curr_c["close"]),
-                    "curr_high": float(curr_c["high"]),
-                    "curr_low": float(curr_c["low"])
-                }
+        res = requests.get(url, headers=headers, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            if data.get("success") and data.get("result"):
+                candles = data["result"]
+                if len(candles) >= 2:
+                    prev_c = candles[-2]
+                    curr_c = candles[-1]
+                    return {
+                        "prev_close": float(prev_c["close"]),
+                        "curr_open": float(curr_c["open"]),
+                        "curr_close": float(curr_c["close"]),
+                        "curr_high": float(curr_c["high"]),
+                        "curr_low": float(curr_c["low"])
+                    }
+        else:
+            print(f"⚠️ API Status Code Error: {res.status_code}", flush=True)
     except Exception as e:
         print(f"⚠️ Candle Fetch Error: {e}", flush=True)
     return None
@@ -46,8 +53,6 @@ def calculate_pivots(high_d, low_d, close_d):
     p_std  = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
-    r2_std = p_std + (high_d - low_d)
-    s2_std = p_std - (high_d - low_d)
 
     rng = high_d - low_d
     p_fib  = p_std
@@ -60,7 +65,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - 5M Candle Sync Active!", flush=True)
+    print("🚀 KK Signal System V2 - 5M Candle Sync Fixed!", flush=True)
     
     pos = 0  
     sl = None
@@ -104,7 +109,8 @@ def run_kk_signal_system():
                     pos, sl = 0, None
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print(f"Symbol: BTCUSDT | Close: {c_close} | Status: {status}", flush=True, end="\n---\n")
+                print(f"Symbol: BTCUSDT | Close: {c_close} | Status: {status}", flush=True)
+                print("---", flush=True)
 
             time.sleep(15)
 

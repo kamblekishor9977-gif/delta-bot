@@ -130,14 +130,14 @@ def run_kk_signal_system():
                     pos, sl, entry_price = 0, None, None
                     last_processed_minute = current_minute
 
-                # Generate signals matching your TradingView logic (Neutral or opposite switch on new 5m candle)
+                # Generate signals matching your TradingView logic
                 buy_cond  = (pos == 0 or pos == -1) and raw_buy and is_new_5m_candle
                 sell_cond = (pos == 0 or pos == 1) and raw_sell and is_new_5m_candle
 
                 if buy_cond:
                     pos = 1
                     entry_price = c
-                    sl = l  // Or custom buffer SL
+                    sl = l  # Stop loss set to low
                     last_processed_minute = current_minute
                     
                     # Calculate Targets 1:1 to 1:5
@@ -153,7 +153,7 @@ def run_kk_signal_system():
                 elif sell_cond:
                     pos = -1
                     entry_price = c
-                    sl = h 
+                    sl = h  # Stop loss set to high
                     last_processed_minute = current_minute
                     
                     # Calculate Targets 1:1 to 1:5

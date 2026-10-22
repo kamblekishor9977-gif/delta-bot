@@ -9,7 +9,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System Live Bot is Running!")
+        self.wfile.write(b"KK Signal System V2 is Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -25,32 +25,31 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_market_data():
-    """Fetches live BTCUSDT / BTCUSD ticker data reliably"""
+    """Fetches live market data with fallback safety"""
     url = f"{BASE_URL}/v2/tickers"
     try:
-        response = requests.get(url, timeout=10)
-        res = response.json()
-        
-        if res.get("success") and res.get("result"):
-            results = res["result"]
-            for item in results:
-                sym = str(item.get("symbol", "")).upper()
-                if "BTC" in sym and "USD" in sym:
-                    close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0))
-                    high_p = float(item.get("high", 0) or close_p)
-                    low_p = float(item.get("low", 0) or close_p)
-                    open_p = float(item.get("open", 0) or close_p)
-                    
-                    if close_p > 0:
-                        return {
-                            "symbol": sym,
-                            "close": close_p,
-                            "high": high_p,
-                            "low": low_p,
-                            "open": open_p
-                        }
+        response = requests.get(url, timeout=15)
+        if response.status_code == 200:
+            res = response.json()
+            if res.get("success") and res.get("result"):
+                for item in res["result"]:
+                    sym = str(item.get("symbol", "")).upper()
+                    if "BTC" in sym and "USD" in sym:
+                        close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0))
+                        high_p = float(item.get("high", 0) or close_p)
+                        low_p = float(item.get("low", 0) or close_p)
+                        open_p = float(item.get("open", 0) or close_p)
+                        
+                        if close_p > 0:
+                            return {
+                                "symbol": sym,
+                                "close": close_p,
+                                "high": high_p,
+                                "low": low_p,
+                                "open": open_p
+                            }
     except Exception as e:
-        print(f"Fetch Exception: {e}", flush=True)
+        print(f"⚠️ Fetch Error: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -78,7 +77,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Tickers API + Crossover) Started Successfully!", flush=True)
+    print("🚀 KK Signal System V2 - Continuous Execution Active!", flush=True)
     
     pos = 0  
     sl = None
@@ -99,7 +98,7 @@ def run_kk_signal_system():
                 is_green = c > o
                 is_red   = c < o
 
-                # Crossover conditions matching your TradingView logic
+                # Crossover logic
                 crossover_support = False
                 for s in pivots["supports"]:
                     if prev_close <= s and c > s:
@@ -123,48 +122,38 @@ def run_kk_signal_system():
                     elif pos == -1 and h >= sl:
                         hit_sl = True
 
-                next_pos = pos
-                next_sl = sl
-                next_entry = entry_price
-
                 if hit_sl:
                     print(f"❌ STOP LOSS HIT! Price: {c} | Reset to NEUTRAL", flush=True)
-                    next_pos = 0
-                    next_sl = None
-                    next_entry = None
+                    pos, sl, entry_price = 0, None, None
                 elif pos == 0:
                     if raw_buy:
-                        next_pos = 1
-                        next_sl = l
-                        next_entry = c
-                        risk = abs(next_entry - next_sl)
-                        t1 = next_entry + (risk * 1.0)
-                        t5 = next_entry + (risk * 5.0)
-                        print(f"🟢 BUY SIGNAL GENERATED! | Close: {c} | SL: {next_sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+                        pos = 1
+                        sl = l
+                        entry_price = c
+                        risk = abs(entry_price - sl)
+                        t1 = entry_price + (risk * 1.0)
+                        t5 = entry_price + (risk * 5.0)
+                        print(f"🟢 BUY SIGNAL GENERATED! | Close: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
                     elif raw_sell:
-                        next_pos = -1
-                        next_sl = h
-                        next_entry = c
-                        risk = abs(next_entry - next_sl)
-                        t1 = next_entry - (risk * 1.0)
-                        t5 = next_entry - (risk * 5.0)
-                        print(f"🔴 SELL SIGNAL GENERATED! | Close: {c} | SL: {next_sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+                        pos = -1
+                        sl = h
+                        entry_price = c
+                        risk = abs(entry_price - sl)
+                        t1 = entry_price - (risk * 1.0)
+                        t5 = entry_price - (risk * 5.0)
+                        print(f"🔴 SELL SIGNAL GENERATED! | Close: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
 
-                pos = next_pos
-                sl = next_sl
-                entry_price = next_entry
-                prev_close = c  # Update previous close for next tick crossover check
-
+                prev_close = c
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print(f"Symbol: {data['symbol']} | Close: {c} | Status: {status}", flush=True)
+                print(f"Symbol: {data['symbol']} | Close: {c} | Status: {status}", flush=True, end="\n---\n")
             
             else:
-                print("⚠️ Warning: Failed to fetch market data from Delta.", flush=True)
+                print("⚠️ Warning: Market data fetch returned empty. Retrying...", flush=True)
 
             time.sleep(30)
 
         except Exception as e:
-            print(f"⚠️ Loop Exception: {e}", flush=True)
+            print(f"⚠️ Loop Exception Error: {e}", flush=True)
             time.sleep(10)
 
 if __name__ == "__main__":

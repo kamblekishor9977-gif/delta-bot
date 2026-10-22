@@ -25,6 +25,7 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_market_data():
+    """Fetches live BTCUSD Perpetual ticker data from Delta Exchange"""
     url = f"{BASE_URL}/v2/tickers"
     try:
         response = requests.get(url, timeout=10)
@@ -34,10 +35,8 @@ def fetch_market_data():
             results = res["result"]
             for item in results:
                 sym = str(item.get("symbol", "")).upper()
-                
-                # Flexible matching: any symbol containing BTC and USD (Perpetual / Futures / Spot)
                 if "BTC" in sym and "USD" in sym:
-                    close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0) or item.get("close_rate", 0))
+                    close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0))
                     high_p = float(item.get("high", 0) or close_p)
                     low_p = float(item.get("low", 0) or close_p)
                     open_p = float(item.get("open", 0) or close_p)
@@ -50,12 +49,12 @@ def fetch_market_data():
                             "low": low_p,
                             "open": open_p
                         }
-        print("Debug: No matching BTC/USD ticker found.", flush=True)
     except Exception as e:
         print(f"Fetch Exception: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
+    """Calculates Standard and Fibonacci Pivots matching Pine Script logic"""
     p_std  = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
@@ -79,64 +78,97 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 Started & Flexible Matching Active!", flush=True)
+    print("🚀 KK Signal System V2 (TradingView Mirrored Bot) Started Successfully!", flush=True)
     
     pos = 0  
     sl = None
+    entry_price = None
+    last_processed_minute = -1
 
     while True:
         try:
+            current_time = time.time()
+            current_minute = int(current_time // 60)
+            
+            # Match 5-minute candle interval check
+            is_new_5m_candle = (current_minute % 5 == 0) and (current_minute != last_processed_minute)
+
             data = fetch_market_data()
             if data:
                 h, l, c, o = data["high"], data["low"], data["close"], data["open"]
-                
                 pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
                 is_red   = c < o
 
+                # Touch or Crossover Conditions matching your Pine script
                 near_support = False
                 for s in pivots["supports"]:
-                    if l <= s and c > s:
+                    if (l <= s and c > s):
                         near_support = True
                         break
 
                 near_resist = False
                 for r in pivots["resistances"]:
-                    if h >= r and c < r:
+                    if (h >= r and c < r):
                         near_resist = True
                         break
 
                 raw_buy  = is_green and near_support
                 raw_sell = is_red and near_resist
 
-                # SL Check
+                # Safe Stop Loss Hit Check
                 hit_sl = False
                 if sl is not None:
-                    if pos == 1 and l <= sl:
+                    if pos == 1 and c <= sl:
                         hit_sl = True
-                    elif pos == -1 and h >= sl:
+                    elif pos == -1 and c >= sl:
                         hit_sl = True
 
                 if hit_sl:
-                    print(f"❌ STOP LOSS HIT! Price: {c} | Position Reset to NEUTRAL", flush=True)
-                    pos, sl = 0, None
+                    print(f"❌ STOP LOSS HIT! Price: {c} | SL was: {sl} | Position Reset to NEUTRAL", flush=True)
+                    pos, sl, entry_price = 0, None, None
+                    last_processed_minute = current_minute
 
-                # Generate signals only when position is Neutral
-                if pos == 0:
-                    if raw_buy:
-                        pos = 1
-                        sl = l
-                        print(f"🟢 BUY SIGNAL GENERATED! | Close Price: {c} | Stop Loss: {sl}", flush=True)
-                    elif raw_sell:
-                        pos = -1
-                        sl = h
-                        print(f"🔴 SELL SIGNAL GENERATED! | Close Price: {c} | Stop Loss: {sl}", flush=True)
+                # Generate signals matching your TradingView logic (Neutral or opposite switch on new 5m candle)
+                buy_cond  = (pos == 0 or pos == -1) and raw_buy and is_new_5m_candle
+                sell_cond = (pos == 0 or pos == 1) and raw_sell and is_new_5m_candle
+
+                if buy_cond:
+                    pos = 1
+                    entry_price = c
+                    sl = l  // Or custom buffer SL
+                    last_processed_minute = current_minute
+                    
+                    # Calculate Targets 1:1 to 1:5
+                    risk = abs(entry_price - sl)
+                    t1 = entry_price + (risk * 1.0)
+                    t2 = entry_price + (risk * 2.0)
+                    t3 = entry_price + (risk * 3.0)
+                    t4 = entry_price + (risk * 4.0)
+                    t5 = entry_price + (risk * 5.0)
+                    
+                    print(f"🟢 BUY SIGNAL GENERATED! | Entry: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+
+                elif sell_cond:
+                    pos = -1
+                    entry_price = c
+                    sl = h 
+                    last_processed_minute = current_minute
+                    
+                    # Calculate Targets 1:1 to 1:5
+                    risk = abs(entry_price - sl)
+                    t1 = entry_price - (risk * 1.0)
+                    t2 = entry_price - (risk * 2.0)
+                    t3 = entry_price - (risk * 3.0)
+                    t4 = entry_price - (risk * 4.0)
+                    t5 = entry_price - (risk * 5.0)
+                    
+                    print(f"🔴 SELL SIGNAL GENERATED! | Entry: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                
-                # Every 30 seconds price & status log
                 print(f"Symbol: {data['symbol']} | Close: {c} | Status: {status}", flush=True)
+            
             else:
                 print("⚠️ Warning: Failed to fetch market data from Delta.", flush=True)
 

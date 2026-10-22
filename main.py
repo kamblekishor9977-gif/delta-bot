@@ -25,7 +25,7 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_market_data():
-    """Fetches live market data with fallback safety"""
+    """Fetches live market data prioritizing mark_price and spot_price for real-time updates"""
     url = f"{BASE_URL}/v2/tickers"
     try:
         response = requests.get(url, timeout=15)
@@ -35,7 +35,8 @@ def fetch_market_data():
                 for item in res["result"]:
                     sym = str(item.get("symbol", "")).upper()
                     if "BTC" in sym and "USD" in sym:
-                        close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0))
+                        # Prioritize mark_price or spot_price so price updates dynamically in real-time
+                        close_p = float(item.get("mark_price", 0) or item.get("spot_price", 0) or item.get("close", 0))
                         high_p = float(item.get("high", 0) or close_p)
                         low_p = float(item.get("low", 0) or close_p)
                         open_p = float(item.get("open", 0) or close_p)
@@ -77,7 +78,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Continuous Execution Active!", flush=True)
+    print("🚀 KK Signal System V2 - Real-Time Mark Price Active!", flush=True)
     
     pos = 0  
     sl = None

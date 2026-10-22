@@ -23,7 +23,7 @@ def run_web_server():
 # ---------------------------------------------------------
 
 BASE_URL = "https://api.delta.exchange"
-PRODUCT_ID = "27"  # BTCUSD Contract ID
+PRODUCT_ID = 27  # Integer format for safety
 
 def fetch_market_data():
     url = f"{BASE_URL}/v2/tickers"
@@ -34,11 +34,12 @@ def fetch_market_data():
         if res.get("success") and res.get("result"):
             results = res["result"]
             for item in results:
-                p_id = str(item.get("product_id", ""))
+                p_id = item.get("product_id")
                 sym = str(item.get("symbol", ""))
                 
-                if p_id == PRODUCT_ID or sym == "BTCUSD":
-                    close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0))
+                # Match both integer/string product_id or symbol name
+                if p_id == PRODUCT_ID or str(p_id) == str(PRODUCT_ID) or sym == "BTCUSD":
+                    close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0) or item.get("close_rate", 0))
                     high_p = float(item.get("high", 0) or close_p)
                     low_p = float(item.get("low", 0) or close_p)
                     open_p = float(item.get("open", 0) or close_p)
@@ -49,8 +50,9 @@ def fetch_market_data():
                         "low": low_p,
                         "open": open_p
                     }
+        print(f"Debug: BTCUSD / ID 27 not found in response.", flush=True)
     except Exception as e:
-        print(f"Fetch Error: {e}", flush=True)
+        print(f"Fetch Exception: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -77,7 +79,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 Started & 30s Live Logger Active!", flush=True)
+    print("🚀 KK Signal System V2 Started & Connected to Delta API!", flush=True)
     
     pos = 0  
     sl = None

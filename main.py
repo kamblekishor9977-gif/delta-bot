@@ -36,9 +36,8 @@ RR1, RR2, RR3 = 1.0, 2.0, 3.0
 def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
     
-    # Delta Exchange API sathi timestamps milliseconds (* 1000) madhe asayla havet
     end_time = int(time.time() * 1000)
-    start_time = end_time - (3 * 24 * 60 * 60 * 1000)  # Magchya 3 divasacha data
+    start_time = end_time - (3 * 24 * 60 * 60 * 1000)
     
     params = {
         "resolution": resolution,
@@ -50,11 +49,10 @@ def fetch_candles(symbol, resolution, limit=100):
         response = requests.get(url, params=params)
         print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
         res = response.json()
-        print(f"API Response Summary: Success={res.get('success')}, Count={len(res.get('result', []))}", flush=True)
+        print(f"API Full Response: {res}", flush=True)  # <-- Ha error detail sathi ahe
         
         if res.get("success") and res.get("result"):
             df = pd.DataFrame(res["result"])
-            # Delta response madhe timestamp 'time' column milliseconds madhe aslyas unit='ms' karu
             df['time'] = pd.to_datetime(df['time'], unit='ms')
             df['open'] = df['open'].astype(float)
             df['high'] = df['high'].astype(float)

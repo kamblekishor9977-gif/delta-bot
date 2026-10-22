@@ -29,15 +29,16 @@ API_SECRET = os.getenv("DELTA_API_SECRET")
 BASE_URL = "https://api.delta.exchange"
 
 SYMBOL = "BTCUSD"
-RESOLUTION = "5m"  # <-- Delta ne sangitlele yogy format
+RESOLUTION = "5m"
 
 RR1, RR2, RR3 = 1.0, 2.0, 3.0
 
 def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
     
-    end_time = int(time.time())
-    start_time = end_time - (3 * 24 * 60 * 60)  # Magchya 3 divasacha data
+    # Delta Exchange API sathi timestamps milliseconds (* 1000) madhe asayla havet
+    end_time = int(time.time() * 1000)
+    start_time = end_time - (3 * 24 * 60 * 60 * 1000)  # Magchya 3 divasacha data
     
     params = {
         "resolution": resolution,
@@ -49,11 +50,12 @@ def fetch_candles(symbol, resolution, limit=100):
         response = requests.get(url, params=params)
         print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
         res = response.json()
-        print(f"API Response: {res}", flush=True)
+        print(f"API Response Summary: Success={res.get('success')}, Count={len(res.get('result', []))}", flush=True)
         
         if res.get("success") and res.get("result"):
             df = pd.DataFrame(res["result"])
-            df['time'] = pd.to_datetime(df['time'], unit='s')
+            # Delta response madhe timestamp 'time' column milliseconds madhe aslyas unit='ms' karu
+            df['time'] = pd.to_datetime(df['time'], unit='ms')
             df['open'] = df['open'].astype(float)
             df['high'] = df['high'].astype(float)
             df['low'] = df['low'].astype(float)
@@ -65,7 +67,6 @@ def fetch_candles(symbol, resolution, limit=100):
     return None
 
 def fetch_prev_day_levels(symbol):
-    # Daily data sathi '1d' vapru
     df_d = fetch_candles(symbol, "1d", limit=3)
     if df_d is not None and len(df_d) >= 2:
         prev_day = df_d.iloc[-2]

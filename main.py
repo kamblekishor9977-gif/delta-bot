@@ -26,21 +26,19 @@ API_KEY = os.getenv("DELTA_API_KEY")
 API_SECRET = os.getenv("DELTA_API_SECRET")
 BASE_URL = "https://api.delta.exchange"
 
-SYMBOL = "BTCUSD"
+PRODUCT_ID = 27  # BTCUSD cha Product ID
 
-def fetch_market_data(symbol=SYMBOL):
+def fetch_market_data():
+    # Tickers endpoint var product_id pramane data fetch karu
     url = f"{BASE_URL}/v2/tickers"
     try:
         response = requests.get(url)
-        print(f"Tickers Status Code: {response.status_code}", flush=True)
         res = response.json()
         
         if res.get("success") and res.get("result"):
-            found_symbols = []
             for item in res["result"]:
-                sym = item.get("symbol")
-                found_symbols.append(sym)
-                if sym == symbol:
+                # product_id check karu (kahi vela string/int madhe ashto mhanun dono check karu)
+                if str(item.get("product_id")) == str(PRODUCT_ID):
                     close_p = float(item.get("close", 0) or item.get("spot_price", 0) or item.get("mark_price", 0))
                     high_p = float(item.get("high", 0) or close_p)
                     low_p = float(item.get("low", 0) or close_p)
@@ -51,11 +49,11 @@ def fetch_market_data(symbol=SYMBOL):
                         "low": low_p,
                         "open": open_p
                     }
-            print(f"Symbol {symbol} not found! Available first 5 symbols: {found_symbols[:5]}", flush=True)
+            print(f"Product ID {PRODUCT_ID} not found in tickers list.", flush=True)
         else:
-            print(f"Tickers API Error Response: {res}", flush=True)
+            print(f"API Error: {res}", flush=True)
     except Exception as e:
-        print(f"Market Data Fetch Exception: {e}", flush=True)
+        print(f"Exception: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -87,7 +85,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Bot Online & Monitoring Delta Exchange...", flush=True)
+    print("🚀 KK Signal System V2 - Monitoring BTCUSD via Product ID 27...", flush=True)
     
     pos = 0  
     sl = None
@@ -95,10 +93,9 @@ def run_kk_signal_system():
 
     while True:
         try:
-            data = fetch_market_data(SYMBOL)
+            data = fetch_market_data()
             if data:
                 h, l, c, o = data["high"], data["low"], data["close"], data["open"]
-                
                 pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
@@ -154,9 +151,9 @@ def run_kk_signal_system():
                     sl = cur_sl
                     entry_price = cur_entry
 
-                print(f"Market Data OK | Close: {c} | Status Checked.", flush=True)
+                print(f"BTCUSD (ID: 27) Live Data OK | Close Price: {c}", flush=True)
             else:
-                print("Warning: Failed to fetch market data.", flush=True)
+                print("Warning: Failed to fetch market data using Product ID 27.", flush=True)
 
             time.sleep(30)
 

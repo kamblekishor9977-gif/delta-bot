@@ -9,7 +9,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System Candles Bot is Live & Running!")
+        self.wfile.write(b"KK Signal System Live Bot is Running!")
         
     def log_message(self, format, *args):
         return
@@ -24,35 +24,33 @@ def run_web_server():
 
 BASE_URL = "https://api.delta.exchange"
 
-def fetch_delta_candles():
-    """Fetches real 5-minute candle history from Delta Exchange API"""
-    url = f"{BASE_URL}/v2/history/candles"
-    params = {
-        "symbol": "BTCUSDT",
-        "resolution": "5m",
-        "limit": 3  # Get last few candles
-    }
+def fetch_market_data():
+    """Fetches live BTCUSDT / BTCUSD ticker data reliably"""
+    url = f"{BASE_URL}/v2/tickers"
     try:
-        response = requests.get(url, params=params, timeout=10)
+        response = requests.get(url, timeout=10)
         res = response.json()
         
         if res.get("success") and res.get("result"):
-            candles = res["result"]
-            if len(candles) >= 2:
-                # candles[-1] is current/latest candle, candles[-2] is previous closed candle
-                latest = candles[-1]
-                prev = candles[-2]
-                
-                return {
-                    "symbol": "BTCUSDT",
-                    "open": float(latest.get("open", 0)),
-                    "high": float(latest.get("high", 0)),
-                    "low": float(latest.get("low", 0)),
-                    "close": float(latest.get("close", 0)),
-                    "prev_close": float(prev.get("close", 0))
-                }
+            results = res["result"]
+            for item in results:
+                sym = str(item.get("symbol", "")).upper()
+                if "BTC" in sym and "USD" in sym:
+                    close_p = float(item.get("close", 0) or item.get("mark_price", 0) or item.get("spot_price", 0))
+                    high_p = float(item.get("high", 0) or close_p)
+                    low_p = float(item.get("low", 0) or close_p)
+                    open_p = float(item.get("open", 0) or close_p)
+                    
+                    if close_p > 0:
+                        return {
+                            "symbol": sym,
+                            "close": close_p,
+                            "high": high_p,
+                            "low": low_p,
+                            "open": open_p
+                        }
     except Exception as e:
-        print(f"Candles Fetch Exception: {e}", flush=True)
+        print(f"Fetch Exception: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -80,33 +78,37 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System (Candles API) Started Successfully!", flush=True)
+    print("🚀 KK Signal System V2 (Tickers API + Crossover) Started Successfully!", flush=True)
     
     pos = 0  
     sl = None
     entry_price = None
+    prev_close = None
 
     while True:
         try:
-            data = fetch_delta_candles()
+            data = fetch_market_data()
             if data:
-                h, l, c, o, prev_c = data["high"], data["low"], data["close"], data["open"], data["prev_close"]
+                h, l, c, o = data["high"], data["low"], data["close"], data["open"]
                 
+                if prev_close is None:
+                    prev_close = c
+
                 pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
                 is_red   = c < o
 
-                # Crossover conditions
+                # Crossover conditions matching your TradingView logic
                 crossover_support = False
                 for s in pivots["supports"]:
-                    if prev_c <= s and c > s:
+                    if prev_close <= s and c > s:
                         crossover_support = True
                         break
 
                 crossunder_resist = False
                 for r in pivots["resistances"]:
-                    if prev_c >= r and c < r:
+                    if prev_close >= r and c < r:
                         crossunder_resist = True
                         break
 
@@ -151,12 +153,13 @@ def run_kk_signal_system():
                 pos = next_pos
                 sl = next_sl
                 entry_price = next_entry
+                prev_close = c  # Update previous close for next tick crossover check
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
                 print(f"Symbol: {data['symbol']} | Close: {c} | Status: {status}", flush=True)
             
             else:
-                print("⚠️ Warning: Failed to fetch candles data from Delta.", flush=True)
+                print("⚠️ Warning: Failed to fetch market data from Delta.", flush=True)
 
             time.sleep(30)
 
@@ -167,4 +170,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                
+    

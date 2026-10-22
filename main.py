@@ -4,7 +4,6 @@ import requests
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
-# --- RENDER PORT BINDING FIX ---
 class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -17,144 +16,100 @@ class SimpleHandler(BaseHTTPRequestHandler):
 def run_web_server():
     port = int(os.environ.get("PORT", 10000))
     server = HTTPServer(('0.0.0.0', port), SimpleHandler)
-    print("🌐 Web Server started on Render.", flush=True)
     server.serve_forever()
-
-# ---------------------------------------------------------
 
 BASE_URL = "https://api.delta.exchange"
 
-def fetch_market_data():
-    """Fetches live market data prioritizing mark_price and spot_price for real-time updates"""
-    url = f"{BASE_URL}/v2/tickers"
+def fetch_candles():
+    """Fetches latest 5m candles to calculate exact Pivots and Crossovers"""
+    url = f"{BASE_URL}/v2/ohlcv/candles?resolution=5m&symbol=BTCUSDT"
     try:
-        response = requests.get(url, timeout=15)
-        if response.status_code == 200:
-            res = response.json()
-            if res.get("success") and res.get("result"):
-                for item in res["result"]:
-                    sym = str(item.get("symbol", "")).upper()
-                    if "BTC" in sym and "USD" in sym:
-                        # Prioritize mark_price or spot_price so price updates dynamically in real-time
-                        close_p = float(item.get("mark_price", 0) or item.get("spot_price", 0) or item.get("close", 0))
-                        high_p = float(item.get("high", 0) or close_p)
-                        low_p = float(item.get("low", 0) or close_p)
-                        open_p = float(item.get("open", 0) or close_p)
-                        
-                        if close_p > 0:
-                            return {
-                                "symbol": sym,
-                                "close": close_p,
-                                "high": high_p,
-                                "low": low_p,
-                                "open": open_p
-                            }
+        res = requests.get(url, timeout=10).json()
+        if res.get("success") and res.get("result"):
+            candles = res["result"]
+            if len(candles) >= 2:
+                # Last completed candle and current running candle
+                prev_c = candles[-2]
+                curr_c = candles[-1]
+                return {
+                    "prev_close": float(prev_c["close"]),
+                    "curr_open": float(curr_c["open"]),
+                    "curr_close": float(curr_c["close"]),
+                    "curr_high": float(curr_c["high"]),
+                    "curr_low": float(curr_c["low"])
+                }
     except Exception as e:
-        print(f"⚠️ Fetch Error: {e}", flush=True)
+        print(f"⚠️ Candle Fetch Error: {e}", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
-    """Calculates Standard and Fibonacci Pivots"""
     p_std  = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
     r2_std = p_std + (high_d - low_d)
     s2_std = p_std - (high_d - low_d)
-    r3_std = high_d + 2 * (p_std - low_d)
-    s3_std = high_d - 2 * (high_d - low_d)
 
     rng = high_d - low_d
     p_fib  = p_std
     r1_fib = p_fib + (rng * 0.382)
-    r2_fib = p_fib + (rng * 0.618)
-    r3_fib = p_fib + (rng * 1.000)
     s1_fib = p_fib - (rng * 0.382)
-    s2_fib = p_fib - (rng * 0.618)
-    s3_fib = p_fib - (rng * 1.000)
 
     return {
-        "supports": [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std],
-        "resistances": [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
+        "supports": [s1_fib, s1_std, p_std],
+        "resistances": [r1_fib, r1_std, p_std]
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Real-Time Mark Price Active!", flush=True)
+    print("🚀 KK Signal System V2 - 5M Candle Sync Active!", flush=True)
     
     pos = 0  
     sl = None
-    entry_price = None
-    prev_close = None
 
     while True:
         try:
-            data = fetch_market_data()
+            data = fetch_candles()
             if data:
-                h, l, c, o = data["high"], data["low"], data["close"], data["open"]
-                
-                if prev_close is None:
-                    prev_close = c
+                p_close = data["prev_close"]
+                c_close = data["curr_close"]
+                c_open  = data["curr_open"]
+                c_high  = data["curr_high"]
+                c_low   = data["curr_low"]
 
-                pivots = calculate_pivots(h, l, c)
+                pivots = calculate_pivots(c_high, c_low, p_close)
 
-                is_green = c > o
-                is_red   = c < o
+                is_green = c_close > c_open
+                is_red   = c_close < c_open
 
-                # Crossover logic
-                crossover_support = False
-                for s in pivots["supports"]:
-                    if prev_close <= s and c > s:
-                        crossover_support = True
-                        break
+                crossover_sup = any(p_close <= s and c_close > s for s in pivots["supports"])
+                crossunder_res = any(p_close >= r and c_close < r for r in pivots["resistances"])
 
-                crossunder_resist = False
-                for r in pivots["resistances"]:
-                    if prev_close >= r and c < r:
-                        crossunder_resist = True
-                        break
+                raw_buy  = is_green and crossover_sup
+                raw_sell = is_red and crossunder_res
 
-                raw_buy  = is_green and crossover_support
-                raw_sell = is_red and crossunder_resist
-
-                # Stop Loss Hit Check
-                hit_sl = False
-                if sl is not None:
-                    if pos == 1 and l <= sl:
-                        hit_sl = True
-                    elif pos == -1 and h >= sl:
-                        hit_sl = True
-
-                if hit_sl:
-                    print(f"❌ STOP LOSS HIT! Price: {c} | Reset to NEUTRAL", flush=True)
-                    pos, sl, entry_price = 0, None, None
-                elif pos == 0:
+                if pos == 0:
                     if raw_buy:
                         pos = 1
-                        sl = l
-                        entry_price = c
-                        risk = abs(entry_price - sl)
-                        t1 = entry_price + (risk * 1.0)
-                        t5 = entry_price + (risk * 5.0)
-                        print(f"🟢 BUY SIGNAL GENERATED! | Close: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+                        sl = c_low
+                        print(f"🟢 BUY SIGNAL GENERATED! | Close: {c_close} | SL: {sl}", flush=True)
                     elif raw_sell:
                         pos = -1
-                        sl = h
-                        entry_price = c
-                        risk = abs(entry_price - sl)
-                        t1 = entry_price - (risk * 1.0)
-                        t5 = entry_price - (risk * 5.0)
-                        print(f"🔴 SELL SIGNAL GENERATED! | Close: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+                        sl = c_high
+                        print(f"🔴 SELL SIGNAL GENERATED! | Close: {c_close} | SL: {sl}", flush=True)
+                
+                elif pos == 1 and c_low <= sl:
+                    print(f"❌ STOP LOSS HIT! Price: {c_close}", flush=True)
+                    pos, sl = 0, None
+                elif pos == -1 and c_high >= sl:
+                    print(f"❌ STOP LOSS HIT! Price: {c_close}", flush=True)
+                    pos, sl = 0, None
 
-                prev_close = c
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print(f"Symbol: {data['symbol']} | Close: {c} | Status: {status}", flush=True, end="\n---\n")
-            
-            else:
-                print("⚠️ Warning: Market data fetch returned empty. Retrying...", flush=True)
+                print(f"Symbol: BTCUSDT | Close: {c_close} | Status: {status}", flush=True, end="\n---\n")
 
-            time.sleep(30)
+            time.sleep(15)
 
         except Exception as e:
-            print(f"⚠️ Loop Exception Error: {e}", flush=True)
+            print(f"⚠️ Loop Error: {e}", flush=True)
             time.sleep(10)
 
 if __name__ == "__main__":

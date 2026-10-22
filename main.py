@@ -21,8 +21,8 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_candles():
-    """Fetches latest 5m candles using correct Delta Exchange history endpoint"""
-    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT"
+    """Fetches latest 5m candles with limit parameter to prevent 400 Bad Request"""
+    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT&limit=10"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
         "Accept": "application/json"
@@ -44,7 +44,7 @@ def fetch_candles():
                         "curr_low": float(curr_c["low"])
                     }
         else:
-            print(f"⚠️ API Status Code Error: {res.status_code}", flush=True)
+            print(f"⚠️ API Error {res.status_code}: {res.text}", flush=True)
     except Exception as e:
         print(f"⚠️ Candle Fetch Error: {e}", flush=True)
     return None
@@ -65,7 +65,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Corrected History Endpoint Active!", flush=True)
+    print("🚀 KK Signal System V2 - Limit Parameter Added!", flush=True)
     
     pos = 0  
     sl = None

@@ -29,44 +29,33 @@ API_SECRET = os.getenv("DELTA_API_SECRET")
 BASE_URL = "https://api.delta.exchange"
 
 SYMBOL = "BTCUSD"
-RESOLUTION = "5m"
-
 RR1, RR2, RR3 = 1.0, 2.0, 3.0
 
-def fetch_candles(symbol, resolution, limit=100):
-    url = f"{BASE_URL}/v2/history/candles"
-    
-    # Start ani end parameters kaun taku ani fakt limit vapru jyasane latest candles miltil
-    params = {
-        "resolution": resolution,
-        "symbol": symbol,
-        "limit": limit
-    }
+def fetch_market_data(symbol=SYMBOL):
+    """
+    Delta Exchange Tickers एंडपॉइंट वापरून लाईव्ह प्राईज, 
+    आणि कालचे/२४ तासांचे High, Low, Close मिळवणे (फिल्टर आणि टाइमस्टॅम्प्सशिवाय).
+    """
+    url = f"{BASE_URL}/v2/tickers"
     try:
-        response = requests.get(url, params=params)
-        print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
+        response = requests.get(url)
         res = response.json()
-        print(f"API Response Success: {res.get('success')} | Candles Count: {len(res.get('result', []))}", flush=True)
-        
         if res.get("success") and res.get("result"):
-            df = pd.DataFrame(res["result"])
-            df['time'] = pd.to_datetime(df['time'], unit='s')
-            df['open'] = df['open'].astype(float)
-            df['high'] = df['high'].astype(float)
-            df['low'] = df['low'].astype(float)
-            df['close'] = df['close'].astype(float)
-            df = df.sort_values('time').reset_index(drop=True)
-            return df
+            for item in res["result"]:
+                if item.get("symbol") == symbol:
+                    close_p = float(item.get("close", 0) or item.get("spot_price", 0))
+                    high_p = float(item.get("high", 0) or close_p)
+                    low_p = float(item.get("low", 0) or close_p)
+                    open_p = float(item.get("open", 0) or close_p)
+                    return {
+                        "close": close_p,
+                        "high": high_p,
+                        "low": low_p,
+                        "open": open_p
+                    }
     except Exception as e:
-        print(f"Candle Fetch Exception: {e}", flush=True)
+        print(f"Market Data Fetch Exception: {e}", flush=True)
     return None
-
-def fetch_prev_day_levels(symbol):
-    df_d = fetch_candles(symbol, "1d", limit=5)
-    if df_d is not None and len(df_d) >= 2:
-        prev_day = df_d.iloc[-2]
-        return prev_day['high'], prev_day['low'], prev_day['close']
-    return None, None, None
 
 def calculate_pivots(high_d, low_d, close_d):
     if None in (high_d, low_d, close_d):
@@ -105,29 +94,25 @@ def run_kk_signal_system():
 
     while True:
         try:
-            high_d, low_d, close_d = fetch_prev_day_levels(SYMBOL)
-            pivots = calculate_pivots(high_d, low_d, close_d)
-            df = fetch_candles(SYMBOL, RESOLUTION)
-
-            if df is not None and not df.empty and pivots:
-                latest = df.iloc[-1]
-                prev = df.iloc[-2]
-
-                o, h, l, c = latest['open'], latest['high'], latest['low'], latest['close']
-                prev_c = prev['close']
+            data = fetch_market_data(SYMBOL)
+            if data:
+                h, l, c, o = data["high"], data["low"], data["close"], data["open"]
+                
+                # Pivots calculate करणे (24h high/low/close वर आधारित)
+                pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
                 is_red = c < o
 
                 near_support = False
-                for s in pivots['s_fib'] + pivots['s_std']:
-                    if (prev_c <= s and c > s) or (l <= s and c > s):
+                for s in pivots.get('s_fib', []) + pivots.get('s_std', []):
+                    if l <= s and c > s:
                         near_support = True
                         break
 
                 near_resist = False
-                for r in pivots['r_fib'] + pivots['r_std']:
-                    if (prev_c >= r and c < r) or (h >= r and c < r):
+                for r in pivots.get('r_fib', []) + pivots.get('r_std', []):
+                    if h >= r and c < r:
                         near_resist = True
                         break
 
@@ -156,14 +141,12 @@ def run_kk_signal_system():
                     pos = 1
                     sl = l
                     entry_price = c
-                    risk = abs(entry_price - sl)
                     print(f"\n🟢 BUY SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
 
                 elif sell_cond:
                     pos = -1
                     sl = h
                     entry_price = c
-                    risk = abs(entry_price - sl)
                     print(f"\n🔴 SELL SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
 
                 else:
@@ -172,9 +155,9 @@ def run_kk_signal_system():
                     entry_price = cur_entry
 
                 status = "LONG 🟢" if pos == 1 else ("SHORT 🔴" if pos == -1 else "NEUTRAL ⚪")
-                print(f"[{time.strftime('%H:%M:%S')}] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
+                print(f"[{time.strftime('%H:%M:%S')] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
             else:
-                print(f"[{time.strftime('%H:%M:%S')}] Warning: Failed to fetch candles or pivots.", flush=True)
+                print(f"[{time.strftime('%H:%M:%S')] Warning: Failed to fetch market data.", flush=True)
 
             time.sleep(30)
 

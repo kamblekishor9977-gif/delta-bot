@@ -9,7 +9,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V2 Bot is Live & Running!")
+        self.wfile.write(b"KK Signal System Updated Bot is Live & Running!")
         
     def log_message(self, format, *args):
         return
@@ -54,7 +54,7 @@ def fetch_market_data():
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
-    """Calculates Standard and Fibonacci Pivots matching Pine Script logic"""
+    """Calculates Standard and Fibonacci Pivots matching your updated Pine script"""
     p_std  = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
@@ -78,93 +78,83 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (TradingView Mirrored Bot) Started Successfully!", flush=True)
+    print("🚀 KK Signal System Updated (Crossover Logic) Started Successfully!", flush=True)
     
     pos = 0  
     sl = None
     entry_price = None
-    last_processed_minute = -1
+    prev_close = None
 
     while True:
         try:
-            current_time = time.time()
-            current_minute = int(current_time // 60)
-            
-            # Match 5-minute candle interval check
-            is_new_5m_candle = (current_minute % 5 == 0) and (current_minute != last_processed_minute)
-
             data = fetch_market_data()
             if data:
                 h, l, c, o = data["high"], data["low"], data["close"], data["open"]
+                
+                if prev_close is None:
+                    prev_close = c
+
                 pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
                 is_red   = c < o
 
-                # Touch or Crossover Conditions matching your Pine script
-                near_support = False
+                # Simulating ta.crossover and ta.crossunder from your updated script
+                crossover_support = False
                 for s in pivots["supports"]:
-                    if (l <= s and c > s):
-                        near_support = True
+                    if prev_close <= s and c > s:
+                        crossover_support = True
                         break
 
-                near_resist = False
+                crossunder_resist = False
                 for r in pivots["resistances"]:
-                    if (h >= r and c < r):
-                        near_resist = True
+                    if prev_close >= r and c < r:
+                        crossunder_resist = True
                         break
 
-                raw_buy  = is_green and near_support
-                raw_sell = is_red and near_resist
+                raw_buy  = is_green and crossover_support
+                raw_sell = is_red and crossunder_resist
 
-                # Safe Stop Loss Hit Check
+                # Stop Loss Hit Check
                 hit_sl = False
                 if sl is not None:
-                    if pos == 1 and c <= sl:
+                    if pos == 1 and l <= sl:
                         hit_sl = True
-                    elif pos == -1 and c >= sl:
+                    elif pos == -1 and h >= sl:
                         hit_sl = True
+
+                # Position State Management mirroring your Pine script logic
+                next_pos = pos
+                next_sl = sl
+                next_entry = entry_price
 
                 if hit_sl:
-                    print(f"❌ STOP LOSS HIT! Price: {c} | SL was: {sl} | Position Reset to NEUTRAL", flush=True)
-                    pos, sl, entry_price = 0, None, None
-                    last_processed_minute = current_minute
+                    print(f"❌ STOP LOSS HIT! Price: {c} | SL was: {sl} | Reset to NEUTRAL", flush=True)
+                    next_pos = 0
+                    next_sl = None
+                    next_entry = None
+                elif pos == 0:
+                    if raw_buy:
+                        next_pos = 1
+                        next_sl = l
+                        next_entry = c
+                        risk = abs(next_entry - next_sl)
+                        t1 = next_entry + (risk * 1.0)
+                        t5 = next_entry + (risk * 5.0)
+                        print(f"🟢 BUY SIGNAL GENERATED! | Entry: {c} | SL: {next_sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+                    elif raw_sell:
+                        next_pos = -1
+                        next_sl = h
+                        next_entry = c
+                        risk = abs(next_entry - next_sl)
+                        t1 = next_entry - (risk * 1.0)
+                        t5 = next_entry - (risk * 5.0)
+                        print(f"🔴 SELL SIGNAL GENERATED! | Entry: {c} | SL: {next_sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
 
-                # Generate signals matching your TradingView logic
-                buy_cond  = (pos == 0 or pos == -1) and raw_buy and is_new_5m_candle
-                sell_cond = (pos == 0 or pos == 1) and raw_sell and is_new_5m_candle
-
-                if buy_cond:
-                    pos = 1
-                    entry_price = c
-                    sl = l  # Stop loss set to low
-                    last_processed_minute = current_minute
-                    
-                    # Calculate Targets 1:1 to 1:5
-                    risk = abs(entry_price - sl)
-                    t1 = entry_price + (risk * 1.0)
-                    t2 = entry_price + (risk * 2.0)
-                    t3 = entry_price + (risk * 3.0)
-                    t4 = entry_price + (risk * 4.0)
-                    t5 = entry_price + (risk * 5.0)
-                    
-                    print(f"🟢 BUY SIGNAL GENERATED! | Entry: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
-
-                elif sell_cond:
-                    pos = -1
-                    entry_price = c
-                    sl = h  # Stop loss set to high
-                    last_processed_minute = current_minute
-                    
-                    # Calculate Targets 1:1 to 1:5
-                    risk = abs(entry_price - sl)
-                    t1 = entry_price - (risk * 1.0)
-                    t2 = entry_price - (risk * 2.0)
-                    t3 = entry_price - (risk * 3.0)
-                    t4 = entry_price - (risk * 4.0)
-                    t5 = entry_price - (risk * 5.0)
-                    
-                    print(f"🔴 SELL SIGNAL GENERATED! | Entry: {c} | SL: {sl} | T1: {t1:.2f} | T5: {t5:.2f}", flush=True)
+                pos = next_pos
+                sl = next_sl
+                entry_price = next_entry
+                prev_close = c
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
                 print(f"Symbol: {data['symbol']} | Close: {c} | Status: {status}", flush=True)

@@ -36,24 +36,26 @@ RR1, RR2, RR3 = 1.0, 2.0, 3.0
 def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
     
-    end_time = int(time.time() * 1000)
-    start_time = end_time - (3 * 24 * 60 * 60 * 1000)
+    # Delta API schema constraint workaround (max allowed is 1000000000 in their validator)
+    end_time = 999999999
+    start_time = end_time - (3 * 24 * 60 * 60)
     
     params = {
         "resolution": resolution,
         "symbol": symbol,
         "start": start_time,
-        "end": end_time
+        "end": end_time,
+        "limit": limit
     }
     try:
         response = requests.get(url, params=params)
         print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
         res = response.json()
-        print(f"API Full Response: {res}", flush=True)  # <-- Ha error detail sathi ahe
+        print(f"API Full Response: {res}", flush=True)
         
         if res.get("success") and res.get("result"):
             df = pd.DataFrame(res["result"])
-            df['time'] = pd.to_datetime(df['time'], unit='ms')
+            df['time'] = pd.to_datetime(df['time'], unit='s')
             df['open'] = df['open'].astype(float)
             df['high'] = df['high'].astype(float)
             df['low'] = df['low'].astype(float)

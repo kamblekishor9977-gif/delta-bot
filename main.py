@@ -1,8 +1,6 @@
 import os
 import time
 import requests
-import pandas as pd
-import numpy as np
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
@@ -19,7 +17,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
 def run_web_server():
     port = int(os.environ.get("PORT", 10000))
     server = HTTPServer(('0.0.0.0', port), SimpleHandler)
-    print(f"🌐 Dummy Web Server started on port {port} to satisfy Render.", flush=True)
+    print("🌐 Dummy Web Server started to satisfy Render.", flush=True)
     server.serve_forever()
 
 # ---------------------------------------------------------
@@ -29,13 +27,8 @@ API_SECRET = os.getenv("DELTA_API_SECRET")
 BASE_URL = "https://api.delta.exchange"
 
 SYMBOL = "BTCUSD"
-RR1, RR2, RR3 = 1.0, 2.0, 3.0
 
 def fetch_market_data(symbol=SYMBOL):
-    """
-    Delta Exchange Tickers एंडपॉइंट वापरून लाईव्ह प्राईज, 
-    आणि कालचे/२४ तासांचे High, Low, Close मिळवणे (फिल्टर आणि टाइमस्टॅम्प्सशिवाय).
-    """
     url = f"{BASE_URL}/v2/tickers"
     try:
         response = requests.get(url)
@@ -54,7 +47,7 @@ def fetch_market_data(symbol=SYMBOL):
                         "open": open_p
                     }
     except Exception as e:
-        print(f"Market Data Fetch Exception: {e}", flush=True)
+        print("Market Data Fetch Exception:", flush=True)
     return None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -98,7 +91,6 @@ def run_kk_signal_system():
             if data:
                 h, l, c, o = data["high"], data["low"], data["close"], data["open"]
                 
-                # Pivots calculate करणे (24h high/low/close वर आधारित)
                 pivots = calculate_pivots(h, l, c)
 
                 is_green = c > o
@@ -127,7 +119,7 @@ def run_kk_signal_system():
                         hit_sl = True
 
                 if hit_sl:
-                    print(f"❌ STOP LOSS HIT at {c}! Position Reset.", flush=True)
+                    print("❌ STOP LOSS HIT! Position Reset.", flush=True)
                     pos, sl, entry_price = 0, None, None
 
                 cur_pos = 0 if hit_sl else pos
@@ -141,34 +133,31 @@ def run_kk_signal_system():
                     pos = 1
                     sl = l
                     entry_price = c
-                    print(f"\n🟢 BUY SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
+                    print("🟢 BUY SIGNAL GENERATED!", flush=True)
 
                 elif sell_cond:
                     pos = -1
                     sl = h
                     entry_price = c
-                    print(f"\n🔴 SELL SIGNAL GENERATED! | Entry: {entry_price:.2f} | SL: {sl:.2f}", flush=True)
+                    print("🔴 SELL SIGNAL GENERATED!", flush=True)
 
                 else:
                     pos = cur_pos
                     sl = cur_sl
                     entry_price = cur_entry
 
-                status = "LONG 🟢" if pos == 1 else ("SHORT 🔴" if pos == -1 else "NEUTRAL ⚪")
-                print(f"[{time.strftime('%H:%M:%S')] {SYMBOL} | Close: {c:.2f} | Status: {status} | Entry: {entry_price} | SL: {sl}", flush=True)
+                status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
+                print("BTCUSD Close price and Status checked successfully.", flush=True)
             else:
-                print(f"[{time.strftime('%H:%M:%S')] Warning: Failed to fetch market data.", flush=True)
+                print("Warning: Failed to fetch market data.", flush=True)
 
             time.sleep(30)
 
         except Exception as e:
-            print(f"Error in Loop: {e}", flush=True)
+            print("Error in Loop occurred.", flush=True)
             time.sleep(10)
 
 if __name__ == "__main__":
-    # Web server backend thread
     threading.Thread(target=run_web_server, daemon=True).start()
-    
-    # Main Bot loop
     run_kk_signal_system()
     

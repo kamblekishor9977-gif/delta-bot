@@ -21,8 +21,8 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_candles():
-    """Fetches latest 5m candles with proper headers to prevent JSON decode error"""
-    url = f"{BASE_URL}/v2/ohlcv/candles?resolution=5m&symbol=BTCUSDT"
+    """Fetches latest 5m candles using correct Delta Exchange history endpoint"""
+    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
         "Accept": "application/json"
@@ -65,7 +65,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - 5M Candle Sync Fixed!", flush=True)
+    print("🚀 KK Signal System V2 - Corrected History Endpoint Active!", flush=True)
     
     pos = 0  
     sl = None

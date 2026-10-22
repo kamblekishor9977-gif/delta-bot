@@ -20,16 +20,26 @@ def run_web_server():
 
 BASE_URL = "https://api.delta.exchange"
 
+def fetch_live_price():
+    """Fetches real-time live price for 30s updates"""
+    url = f"{BASE_URL}/v2/tickers/BTCUSDT"
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+    try:
+        res = requests.get(url, headers=headers, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            if data.get("success") and data.get("result"):
+                return float(data["result"]["close"])
+    except Exception:
+        pass
+    return None
+
 def fetch_candles():
-    """Fetches latest 5m candles by passing required start and end timestamps"""
+    """Fetches 5m candles for pivot calculations"""
     end_time = int(time.time())
-    start_time = end_time - (3600 * 6)  # मागील ६ तासांचा डेटा
-    
+    start_time = end_time - (3600 * 6)
     url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT&start={start_time}&end={end_time}"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-        "Accept": "application/json"
-    }
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
         if res.status_code == 200:
@@ -37,28 +47,18 @@ def fetch_candles():
             if data.get("success") and data.get("result"):
                 candles = data["result"]
                 if len(candles) >= 2:
-                    prev_c = candles[-2]
-                    curr_c = candles[-1]
-                    return {
-                        "prev_close": float(prev_c["close"]),
-                        "curr_open": float(curr_c["open"]),
-                        "curr_close": float(curr_c["close"]),
-                        "curr_high": float(curr_c["high"]),
-                        "curr_low": float(curr_c["low"])
-                    }
-        else:
-            print(f"⚠️ API Error {res.status_code}: {res.text}", flush=True)
+                    return candles[-2], candles[-1]
     except Exception as e:
         print(f"⚠️ Candle Fetch Error: {e}", flush=True)
-    return None
+    return None, None
 
 def calculate_pivots(high_d, low_d, close_d):
-    p_std  = (high_d + low_d + close_d) / 3.0
+    p_std = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
 
     rng = high_d - low_d
-    p_fib  = p_std
+    p_fib = p_std
     r1_fib = p_fib + (rng * 0.382)
     s1_fib = p_fib - (rng * 0.382)
 
@@ -68,51 +68,55 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Start/End Timestamps Added!", flush=True)
+    print("🚀 KK Signal System V2 - Live Price + 5M Sync Active!", flush=True)
     
     pos = 0  
     sl = None
 
     while True:
         try:
-            data = fetch_candles()
-            if data:
-                p_close = data["prev_close"]
-                c_close = data["curr_close"]
-                c_open  = data["curr_open"]
-                c_high  = data["curr_high"]
-                c_low   = data["curr_low"]
+            # 1. Get Live Price for instant updates
+            live_price = fetch_live_price()
+            
+            # 2. Get Candles for Pivot Logic
+            prev_c, curr_c = fetch_candles()
+            
+            if live_price and prev_c and curr_c:
+                p_close = float(prev_c["close"])
+                c_open = float(curr_c["open"])
+                c_high = float(curr_c["high"])
+                c_low = float(curr_c["low"])
 
                 pivots = calculate_pivots(c_high, c_low, p_close)
 
-                is_green = c_close > c_open
-                is_red   = c_close < c_open
+                is_green = live_price > c_open
+                is_red = live_price < c_open
 
-                crossover_sup = any(p_close <= s and c_close > s for s in pivots["supports"])
-                crossunder_res = any(p_close >= r and c_close < r for r in pivots["resistances"])
+                crossover_sup = any(p_close <= s and live_price > s for s in pivots["supports"])
+                crossunder_res = any(p_close >= r and live_price < r for r in pivots["resistances"])
 
-                raw_buy  = is_green and crossover_sup
+                raw_buy = is_green and crossover_sup
                 raw_sell = is_red and crossunder_res
 
                 if pos == 0:
                     if raw_buy:
                         pos = 1
                         sl = c_low
-                        print(f"🟢 BUY SIGNAL GENERATED! | Close: {c_close} | SL: {sl}", flush=True)
+                        print(f"🟢 BUY SIGNAL GENERATED! | Price: {live_price} | SL: {sl}", flush=True)
                     elif raw_sell:
                         pos = -1
                         sl = c_high
-                        print(f"🔴 SELL SIGNAL GENERATED! | Close: {c_close} | SL: {sl}", flush=True)
+                        print(f"🔴 SELL SIGNAL GENERATED! | Price: {live_price} | SL: {sl}", flush=True)
                 
-                elif pos == 1 and c_low <= sl:
-                    print(f"❌ STOP LOSS HIT! Price: {c_close}", flush=True)
+                elif pos == 1 and live_price <= sl:
+                    print(f"❌ STOP LOSS HIT! Price: {live_price}", flush=True)
                     pos, sl = 0, None
-                elif pos == -1 and c_high >= sl:
-                    print(f"❌ STOP LOSS HIT! Price: {c_close}", flush=True)
+                elif pos == -1 and live_price >= sl:
+                    print(f"❌ STOP LOSS HIT! Price: {live_price}", flush=True)
                     pos, sl = 0, None
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print(f"Symbol: BTCUSDT | Close: {c_close} | Status: {status}", flush=True)
+                print(f"Symbol: BTCUSDT | Price: {live_price} | Status: {status}", flush=True)
                 print("---", flush=True)
 
             time.sleep(15)

@@ -29,7 +29,7 @@ API_SECRET = os.getenv("DELTA_API_SECRET")
 BASE_URL = "https://api.delta.exchange"
 
 SYMBOL = "BTCUSD"
-RESOLUTION = "5"  # <-- Badlaav: '5m' aivaji fakt '5'
+RESOLUTION = "300"  # <-- 5 min sathi 300 seconds
 
 RR1, RR2, RR3 = 1.0, 2.0, 3.0
 
@@ -49,6 +49,7 @@ def fetch_candles(symbol, resolution, limit=100):
         response = requests.get(url, params=params)
         print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
         res = response.json()
+        print(f"API Response: {res}", flush=True)
         
         if res.get("success") and res.get("result"):
             df = pd.DataFrame(res["result"])
@@ -64,8 +65,8 @@ def fetch_candles(symbol, resolution, limit=100):
     return None
 
 def fetch_prev_day_levels(symbol):
-    # Daily data sathi '1d' aivaji 'D' vaparne garjeche ahe
-    df_d = fetch_candles(symbol, "D", limit=3)
+    # Daily data sathi 86400 seconds (24 hours) vapru
+    df_d = fetch_candles(symbol, "86400", limit=3)
     if df_d is not None and len(df_d) >= 2:
         prev_day = df_d.iloc[-2]
         return prev_day['high'], prev_day['low'], prev_day['close']
@@ -191,4 +192,4 @@ if __name__ == "__main__":
     
     # Main Bot loop
     run_kk_signal_system()
-    
+                

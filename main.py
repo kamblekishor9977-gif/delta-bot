@@ -36,22 +36,17 @@ RR1, RR2, RR3 = 1.0, 2.0, 3.0
 def fetch_candles(symbol, resolution, limit=100):
     url = f"{BASE_URL}/v2/history/candles"
     
-    # Delta API schema constraint workaround (max allowed is 1000000000 in their validator)
-    end_time = 999999999
-    start_time = end_time - (3 * 24 * 60 * 60)
-    
+    # Start ani end parameters kaun taku ani fakt limit vapru jyasane latest candles miltil
     params = {
         "resolution": resolution,
         "symbol": symbol,
-        "start": start_time,
-        "end": end_time,
         "limit": limit
     }
     try:
         response = requests.get(url, params=params)
         print(f"API URL Hit: {response.url} | Status Code: {response.status_code}", flush=True)
         res = response.json()
-        print(f"API Full Response: {res}", flush=True)
+        print(f"API Response Success: {res.get('success')} | Candles Count: {len(res.get('result', []))}", flush=True)
         
         if res.get("success") and res.get("result"):
             df = pd.DataFrame(res["result"])
@@ -67,7 +62,7 @@ def fetch_candles(symbol, resolution, limit=100):
     return None
 
 def fetch_prev_day_levels(symbol):
-    df_d = fetch_candles(symbol, "1d", limit=3)
+    df_d = fetch_candles(symbol, "1d", limit=5)
     if df_d is not None and len(df_d) >= 2:
         prev_day = df_d.iloc[-2]
         return prev_day['high'], prev_day['low'], prev_day['close']

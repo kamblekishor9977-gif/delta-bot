@@ -20,12 +20,12 @@ def run_web_server():
 
 BASE_URL = "https://api.delta.exchange"
 
-# Telegram Bot Credentials
+# Correct Telegram Bot Credentials
 TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFEy1DBSWw"
 TELEGRAM_CHAT_ID = "752964344"
 
 def send_telegram_message(message):
-    """Sends push notification and prints Telegram API response for debugging"""
+    """Sends push notification to user's Telegram"""
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,

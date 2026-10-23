@@ -21,7 +21,6 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_live_price():
-    """Fetches real-time live price using 'ltp' (Last Traded Price) so it never repeats"""
     url = f"{BASE_URL}/v2/tickers"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
@@ -32,7 +31,6 @@ def fetch_live_price():
                 for ticker in data["result"]:
                     sym = ticker.get("symbol", "")
                     if "BTC" in sym and ("USDT" in sym):
-                        # ltp (Last Traded Price) is the actual live changing price
                         price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
                         if price:
                             return float(price), sym
@@ -73,7 +71,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - LTP Live Price & 1-Min Interval Active!", flush=True)
+    print("🚀 KK Signal System V2 - Exact Minute Sync Active!", flush=True)
     
     pos = 0  
     sl = None
@@ -129,8 +127,10 @@ def run_kk_signal_system():
             else:
                 print("⚠️ Waiting for live price...", flush=True)
 
-            # Dar 1 minutani (60 seconds) navin data print hoil
-            time.sleep(60)
+            # Exact next minute precision sleep calculation
+            current_time = time.time()
+            sleep_time = 60 - (current_time % 60)
+            time.sleep(sleep_time)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
@@ -139,4 +139,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                     
+    

@@ -20,8 +20,8 @@ def run_web_server():
 
 BASE_URL = "https://api.delta.exchange"
 
-# Token for kk_trade_bot_2026 (where you already clicked /start)
-TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFEy18DBSWw"
+# Exact Correct Token with '18'
+TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFey18DBSWw"
 TELEGRAM_CHAT_ID = "752964344"
 
 def send_telegram_message(message):
@@ -158,7 +158,6 @@ def run_kk_signal_system():
             else:
                 print("⚠️ Waiting for live price...", flush=True)
 
-            # Exact next minute precision sleep calculation
             current_time = time.time()
             sleep_time = 60 - (current_time % 60)
             time.sleep(sleep_time)
@@ -170,4 +169,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-    
+                        

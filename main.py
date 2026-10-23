@@ -25,17 +25,21 @@ TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFEy1DBSWw"
 TELEGRAM_CHAT_ID = "752964344"
 
 def send_telegram_message(message):
-    """Sends push notification to user's Telegram"""
+    """Sends push notification to user's Telegram with extended timeout and retry"""
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message,
         "parse_mode": "HTML"
     }
-    try:
-        requests.post(url, json=payload, timeout=5)
-    except Exception as e:
-        print(f"⚠️ Telegram Alert Exception: {e}", flush=True)
+    for attempt in range(3):
+        try:
+            res = requests.post(url, json=payload, timeout=15)
+            if res.status_code == 200:
+                break
+        except Exception as e:
+            print(f"⚠️ Telegram Alert Retry ({attempt+1}/3): {e}", flush=True)
+            time.sleep(2)
 
 def fetch_live_price():
     url = f"{BASE_URL}/v2/tickers"

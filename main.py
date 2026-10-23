@@ -20,12 +20,15 @@ def run_web_server():
 
 BASE_URL = "https://api.delta.exchange"
 
-# Exact Correct Token with '18'
-TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFey18DBSWw"
-TELEGRAM_CHAT_ID = "752964344"
+# Fetching securely from Render Environment Variables
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "752964344")
 
 def send_telegram_message(message):
     """Sends push notification to user's Telegram"""
+    if not TELEGRAM_BOT_TOKEN:
+        print("⚠️ Telegram Bot Token missing!", flush=True)
+        return
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
@@ -169,4 +172,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                        
+    

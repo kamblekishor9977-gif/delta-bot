@@ -21,11 +21,11 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_live_price():
-    """Fetches real-time live price by checking multiple symbol formats"""
     url = f"{BASE_URL}/v2/tickers"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
+        print(f"📡 Tickers API Status: {res.status_code}", flush=True)
         if res.status_code == 200:
             data = res.json()
             if data.get("success") and data.get("result"):
@@ -36,25 +36,29 @@ def fetch_live_price():
                         if price:
                             return float(price), sym
     except Exception as e:
-        print(f"⚠️ Live Price Fetch Error: {e}", flush=True)
+        print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return None, "BTCUSDT"
 
 def fetch_candles():
-    """Fetches 5m candles for pivot calculations"""
     end_time = int(time.time())
     start_time = end_time - (3600 * 6)
     url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTC-USDT&start={start_time}&end={end_time}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
+        print(f"🕯️ Candles API Status: {res.status_code}", flush=True)
         if res.status_code == 200:
             data = res.json()
             if data.get("success") and data.get("result"):
                 candles = data["result"]
                 if len(candles) >= 2:
                     return candles[-2], candles[-1]
+            else:
+                print(f"⚠️ Candles API Response Data Error: {data}", flush=True)
+        else:
+            print(f"⚠️ Candles API Error Text: {res.text}", flush=True)
     except Exception as e:
-        print(f"⚠️ Candle Fetch Error: {e}", flush=True)
+        print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
     return None, None
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -73,17 +77,15 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Multi-Format Live Price Active!", flush=True)
+    print("🚀 KK Signal System V2 - Debug Logging Active!", flush=True)
     
     pos = 0  
     sl = None
 
     while True:
         try:
-            # 1. Get Live Price & Symbol
+            print("🔄 Fetching market data...", flush=True)
             live_price, active_sym = fetch_live_price()
-            
-            # 2. Get Candles for Pivot Logic
             prev_c, curr_c = fetch_candles()
             
             if live_price and prev_c and curr_c:
@@ -123,11 +125,13 @@ def run_kk_signal_system():
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
                 print(f"Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
                 print("---", flush=True)
+            else:
+                print("⚠️ Missing data from API (Live Price or Candles are None)", flush=True)
 
             time.sleep(15)
 
         except Exception as e:
-            print(f"⚠️ Loop Error: {e}", flush=True)
+            print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
             time.sleep(10)
 
 if __name__ == "__main__":

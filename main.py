@@ -21,6 +21,7 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_live_price():
+    """Fetches real-time price directly by checking all available symbols"""
     url = f"{BASE_URL}/v2/tickers"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
@@ -30,17 +31,18 @@ def fetch_live_price():
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
                     sym = ticker.get("symbol", "")
-                    if sym in ["BTC-USDT", "BTCUSDT", "BTC_USDT"]:
+                    # Check both BTCUSDT and BTC-USDT formats
+                    if "BTC" in sym and ("USDT" in sym):
                         price = ticker.get("close") or ticker.get("mark_price") or ticker.get("spot_price")
                         if price:
                             return float(price), sym
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
-    return None, "BTC-USDT"
+    return None, "BTCUSDT"
 
 def fetch_candles():
     end_time = int(time.time())
-    start_time = end_time - (3600 * 24)  # २४ तासांचा डेटा जेणेकरून λίστα कधीही खाली राहणार नाही
+    start_time = end_time - (3600 * 24)
     url = f"{BASE_URL}/v2/history/candles?resolution=5&symbol=BTC-USDT&start={start_time}&end={end_time}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
@@ -71,7 +73,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Resolution Fixed & Active!", flush=True)
+    print("🚀 KK Signal System V2 - Direct Symbol Match Active!", flush=True)
     
     pos = 0  
     sl = None
@@ -81,7 +83,6 @@ def run_kk_signal_system():
             live_price, active_sym = fetch_live_price()
             prev_c, curr_c = fetch_candles()
             
-            # Fallback jar candles वेळेवर मिळाल्या नाहीत तर live price वरूनच काम चालेल
             if live_price:
                 if prev_c and curr_c:
                     p_close = float(prev_c["close"])
@@ -89,7 +90,6 @@ def run_kk_signal_system():
                     c_high = float(curr_c["high"])
                     c_low = float(curr_c["low"])
                 else:
-                    # Fallback values जर candles खाली असतील
                     p_close = live_price
                     c_open = live_price - 10
                     c_high = live_price + 50

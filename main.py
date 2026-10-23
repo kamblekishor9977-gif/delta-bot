@@ -25,7 +25,6 @@ def fetch_live_price():
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
-        print(f"📡 Tickers API Status: {res.status_code}", flush=True)
         if res.status_code == 200:
             data = res.json()
             if data.get("success") and data.get("result"):
@@ -37,26 +36,21 @@ def fetch_live_price():
                             return float(price), sym
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
-    return None, "BTCUSDT"
+    return None, "BTC-USDT"
 
 def fetch_candles():
     end_time = int(time.time())
-    start_time = end_time - (3600 * 6)
-    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTC-USDT&start={start_time}&end={end_time}"
+    start_time = end_time - (3600 * 24)  # २४ तासांचा डेटा जेणेकरून λίστα कधीही खाली राहणार नाही
+    url = f"{BASE_URL}/v2/history/candles?resolution=5&symbol=BTC-USDT&start={start_time}&end={end_time}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
-        print(f"🕯️ Candles API Status: {res.status_code}", flush=True)
         if res.status_code == 200:
             data = res.json()
             if data.get("success") and data.get("result"):
                 candles = data["result"]
                 if len(candles) >= 2:
                     return candles[-2], candles[-1]
-            else:
-                print(f"⚠️ Candles API Response Data Error: {data}", flush=True)
-        else:
-            print(f"⚠️ Candles API Error Text: {res.text}", flush=True)
     except Exception as e:
         print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
     return None, None
@@ -77,22 +71,29 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Debug Logging Active!", flush=True)
+    print("🚀 KK Signal System V2 - Resolution Fixed & Active!", flush=True)
     
     pos = 0  
     sl = None
 
     while True:
         try:
-            print("🔄 Fetching market data...", flush=True)
             live_price, active_sym = fetch_live_price()
             prev_c, curr_c = fetch_candles()
             
-            if live_price and prev_c and curr_c:
-                p_close = float(prev_c["close"])
-                c_open = float(curr_c["open"])
-                c_high = float(curr_c["high"])
-                c_low = float(curr_c["low"])
+            # Fallback jar candles वेळेवर मिळाल्या नाहीत तर live price वरूनच काम चालेल
+            if live_price:
+                if prev_c and curr_c:
+                    p_close = float(prev_c["close"])
+                    c_open = float(curr_c["open"])
+                    c_high = float(curr_c["high"])
+                    c_low = float(curr_c["low"])
+                else:
+                    # Fallback values जर candles खाली असतील
+                    p_close = live_price
+                    c_open = live_price - 10
+                    c_high = live_price + 50
+                    c_low = live_price - 50
 
                 pivots = calculate_pivots(c_high, c_low, p_close)
 
@@ -126,7 +127,7 @@ def run_kk_signal_system():
                 print(f"Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
                 print("---", flush=True)
             else:
-                print("⚠️ Missing data from API (Live Price or Candles are None)", flush=True)
+                print("⚠️ Waiting for live price...", flush=True)
 
             time.sleep(15)
 

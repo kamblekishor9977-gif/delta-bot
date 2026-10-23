@@ -21,24 +21,29 @@ def run_web_server():
 BASE_URL = "https://api.delta.exchange"
 
 def fetch_live_price():
-    """Fetches real-time live price for 30s updates"""
-    url = f"{BASE_URL}/v2/tickers/BTCUSDT"
+    """Fetches real-time live price by checking multiple symbol formats"""
+    url = f"{BASE_URL}/v2/tickers"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
         if res.status_code == 200:
             data = res.json()
             if data.get("success") and data.get("result"):
-                return float(data["result"]["close"])
-    except Exception:
-        pass
-    return None
+                for ticker in data["result"]:
+                    sym = ticker.get("symbol", "")
+                    if sym in ["BTC-USDT", "BTCUSDT", "BTC_USDT"]:
+                        price = ticker.get("close") or ticker.get("mark_price") or ticker.get("spot_price")
+                        if price:
+                            return float(price), sym
+    except Exception as e:
+        print(f"⚠️ Live Price Fetch Error: {e}", flush=True)
+    return None, "BTCUSDT"
 
 def fetch_candles():
     """Fetches 5m candles for pivot calculations"""
     end_time = int(time.time())
     start_time = end_time - (3600 * 6)
-    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTCUSDT&start={start_time}&end={end_time}"
+    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol=BTC-USDT&start={start_time}&end={end_time}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
@@ -68,15 +73,15 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Live Price + 5M Sync Active!", flush=True)
+    print("🚀 KK Signal System V2 - Multi-Format Live Price Active!", flush=True)
     
     pos = 0  
     sl = None
 
     while True:
         try:
-            # 1. Get Live Price for instant updates
-            live_price = fetch_live_price()
+            # 1. Get Live Price & Symbol
+            live_price, active_sym = fetch_live_price()
             
             # 2. Get Candles for Pivot Logic
             prev_c, curr_c = fetch_candles()
@@ -116,7 +121,7 @@ def run_kk_signal_system():
                     pos, sl = 0, None
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print(f"Symbol: BTCUSDT | Price: {live_price} | Status: {status}", flush=True)
+                print(f"Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
                 print("---", flush=True)
 
             time.sleep(15)

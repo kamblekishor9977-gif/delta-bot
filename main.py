@@ -25,7 +25,7 @@ TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFEy1DBSWw"
 TELEGRAM_CHAT_ID = "752964344"
 
 def send_telegram_message(message):
-    """Sends push notification to user's Telegram with extended timeout and retry"""
+    """Sends push notification and prints Telegram API response for debugging"""
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
@@ -35,6 +35,7 @@ def send_telegram_message(message):
     for attempt in range(3):
         try:
             res = requests.post(url, json=payload, timeout=15)
+            print(f"📱 Telegram Response Status: {res.status_code}, Body: {res.text}", flush=True)
             if res.status_code == 200:
                 break
         except Exception as e:

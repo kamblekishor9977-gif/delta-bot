@@ -8,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V2 is Active & Running!")
+        self.wfile.write(b"KK Signal System V2 with Telegram is Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -19,6 +19,23 @@ def run_web_server():
     server.serve_forever()
 
 BASE_URL = "https://api.delta.exchange"
+
+# Telegram Bot Credentials
+TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFEy1DBSWw"
+TELEGRAM_CHAT_ID = "752964344"
+
+def send_telegram_message(message):
+    """Sends push notification to user's Telegram"""
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    payload = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": message,
+        "parse_mode": "HTML"
+    }
+    try:
+        requests.post(url, json=payload, timeout=5)
+    except Exception as e:
+        print(f"⚠️ Telegram Alert Exception: {e}", flush=True)
 
 def fetch_live_price():
     url = f"{BASE_URL}/v2/tickers"
@@ -71,7 +88,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Exact Minute Sync Active!", flush=True)
+    print("🚀 KK Signal System V2 - Telegram Alerts Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> started successfully and is now monitoring BTC-USDT 24/7!")
     
     pos = 0  
     sl = None
@@ -108,17 +126,25 @@ def run_kk_signal_system():
                     if raw_buy:
                         pos = 1
                         sl = c_low
-                        print(f"🟢 BUY SIGNAL GENERATED! | Price: {live_price} | SL: {sl}", flush=True)
+                        msg = f"🟢 <b>BUY SIGNAL GENERATED!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>\nStop Loss: <code>{sl}</code>"
+                        print(msg.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", ""), flush=True)
+                        send_telegram_message(msg)
                     elif raw_sell:
                         pos = -1
                         sl = c_high
-                        print(f"🔴 SELL SIGNAL GENERATED! | Price: {live_price} | SL: {sl}", flush=True)
+                        msg = f"🔴 <b>SELL SIGNAL GENERATED!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>\nStop Loss: <code>{sl}</code>"
+                        print(msg.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", ""), flush=True)
+                        send_telegram_message(msg)
                 
                 elif pos == 1 and live_price <= sl:
-                    print(f"❌ STOP LOSS HIT! Price: {live_price}", flush=True)
+                    msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
+                    print(msg.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", ""), flush=True)
+                    send_telegram_message(msg)
                     pos, sl = 0, None
                 elif pos == -1 and live_price >= sl:
-                    print(f"❌ STOP LOSS HIT! Price: {live_price}", flush=True)
+                    msg = f"❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
+                    print(msg.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", ""), flush=True)
+                    send_telegram_message(msg)
                     pos, sl = 0, None
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")

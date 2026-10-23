@@ -20,8 +20,8 @@ def run_web_server():
 
 BASE_URL = "https://api.delta.exchange"
 
-# Direct Hardcoded Credentials
-TELEGRAM_BOT_TOKEN = "8874853029:AAEXjonhf06GrV5lzmJJfCJrWFey18DBSWw"
+# New Fresh Telegram Bot Credentials
+TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID = "752964344"
 
 def send_telegram_message(message):

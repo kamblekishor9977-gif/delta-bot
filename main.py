@@ -42,7 +42,6 @@ def send_telegram_message(message):
             time.sleep(2)
 
 def fetch_live_price():
-    # Added timestamp query parameter to prevent caching and get real live price
     timestamp = int(time.time())
     url = f"{BASE_URL}/v2/tickers?t={timestamp}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Cache-Control": "no-cache"}
@@ -54,7 +53,8 @@ def fetch_live_price():
                 for ticker in data["result"]:
                     sym = ticker.get("symbol", "")
                     if sym in ["BTC-USDT", "BTC_USDT"] or ("BTC" in sym and "USDT" in sym):
-                        price = ticker.get("close") or ticker.get("ltp") or ticker.get("mark_price")
+                        # Prioritize ltp and mark_price so it updates dynamically every minute
+                        price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
                         if price and float(price) > 50000:
                             return float(price), sym
     except Exception as e:
@@ -77,8 +77,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Anti-Cache Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> anti-cache live price engine started!")
+    print("🚀 KK Signal System V2 - Live LTP Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> live LTP price engine started!")
     
     pos = 0  
     sl = None
@@ -188,4 +188,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                  
+    

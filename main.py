@@ -60,61 +60,33 @@ def fetch_live_price():
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return None, "BTC-USDT"
 
-def fetch_closed_candle_data(symbol="BTC-USDT"):
-    """Fetch exact latest CLOSED 5m candle OHLC data from Delta Exchange"""
+def fetch_recent_candles(symbol="BTC-USDT"):
+    """Fetch recent closed candles: result[1] is previous, result[0] is latest closed"""
     url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}"
     try:
         res = requests.get(url, timeout=10)
         if res.status_code == 200:
             data = res.json()
             result = data.get("result", [])
-            if data.get("success") and len(result) > 0:
-                closed_candle = result[0]
-                high = float(closed_candle["h"])
-                low = float(closed_candle["l"])
-                close = float(closed_candle["c"])
-                open_p = float(closed_candle["o"])
-                return high, low, close, open_p
+            if data.get("success") and len(result) > 1:
+                prev_candle = result[1]  # Adhichi candle
+                curr_candle = result[0]  # Aatach purna zaleleli candle
+                return prev_candle, curr_candle
     except Exception as e:
         print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
-    return None, None, None, None
+    return None, None
 
 def calculate_pivots(high_d, low_d, close_d):
-    # Standard Pivots (PP, R1, R2, R3, S1, S2, S3)
     p_std = (high_d + low_d + close_d) / 3.0
-    r1_std = (2 * p_std) - low_d
-    s1_std = (2 * p_std) - high_d
-    r2_std = p_std + (high_d - low_d)
-    s2_std = p_std - (high_d - low_d)
-    r3_std = high_d + 2 * (p_std - low_d)
-    s3_std = low_d - 2 * (high_d - p_std)
-
-    # Fibonacci Pivots (PP, R1, R2, R3, S1, S2, S3)
     rng = high_d - low_d
     p_fib = p_std
     r1_fib = p_fib + (rng * 0.382)
     s1_fib = p_fib - (rng * 0.382)
-    r2_fib = p_fib + (rng * 0.618)
-    s2_fib = p_fib - (rng * 0.618)
-    r3_fib = p_fib + (rng * 1.000)
-    s3_fib = p_fib - (rng * 1.000)
-
-    return {
-        "std": {
-            "pp": p_std,
-            "supports": [s1_std, s2_std, s3_std],
-            "resistances": [r1_std, r2_std, r3_std]
-        },
-        "fib": {
-            "pp": p_fib,
-            "supports": [s1_fib, s2_fib, s3_fib],
-            "resistances": [r1_fib, r2_fib, r3_fib]
-        }
-    }
+    return s1_fib, r1_fib
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Full Pivots (Std & Fib) Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> started with Full Standard & Fibonacci R1-R3 / S1-S3 Levels!")
+    print("🚀 KK Signal System V2 - Candle Confirmation Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> started with Candle Confirmation Logic!")
     
     pos = 0  
     sl = None
@@ -140,24 +112,43 @@ def run_kk_signal_system():
 
             current_5m_timestamp = int(current_time // 300) * 300
 
+            # Evaluate only when a new 5m candle closes
             if last_processed_candle_time != current_5m_timestamp:
-                c_high, c_low, p_close, p_open = fetch_closed_candle_data(active_sym)
+                prev_c, curr_c = fetch_recent_candles(active_sym)
                 
-                if c_high and p_close:
-                    pivots = calculate_pivots(c_high, c_low, p_close)
+                if prev_c and curr_c:
+                    # Use previous candle's High, Low, Close for Pivots calculation
+                    p_high = float(prev_c["h"])
+                    p_low = float(prev_c["l"])
+                    p_close = float(prev_c["c"])
                     
-                    # Using Fibonacci S1 & R1 as primary signal triggers (can be customized to std as well)
-                    fib_s1 = pivots["fib"]["supports"][0]
-                    fib_r1 = pivots["fib"]["resistances"][0]
+                    fib_s1, fib_r1 = calculate_pivots(p_high, p_low, p_close)
 
-                    raw_buy = (p_close > p_open) and (p_close <= fib_s1 + 150)
-                    raw_sell = (p_close < p_open) and (p_close >= fib_r1 - 150)
+                    # Current candle values (Signal generating candle)
+                    curr_open = float(curr_c["o"])
+                    curr_high = float(curr_c["h"])
+                    curr_low = float(curr_c["l"])
+                    curr_close = float(curr_c["c"])
+
+                    prev_open = float(prev_c["o"])
+                    prev_close = float(prev_c["c"])
+
+                    # User Logic:
+                    # BUY: Red candle closed near/below support, followed by Green candle closing above support
+                    is_prev_red = prev_close < prev_open
+                    is_curr_green = curr_close > curr_open
+                    raw_buy = is_prev_red and is_curr_green and (curr_close >= fib_s1)
+
+                    # SELL: Green candle closed near/above resistance, followed by Red candle closing below resistance
+                    is_prev_green = prev_close > prev_open
+                    is_curr_red = curr_close < curr_open
+                    raw_sell = is_prev_green and is_curr_red and (curr_close <= fib_r1)
 
                     if pos == 0:
                         if raw_buy:
                             pos = 1
-                            sl = round(c_low - 50, 2)
-                            entry = round(p_close, 2)
+                            sl = round(curr_low, 2)  # Stop loss = Low of signal candle
+                            entry = round(curr_close, 2)
                             risk = abs(entry - sl)
                             if risk < 10: risk = 100
 
@@ -168,7 +159,7 @@ def run_kk_signal_system():
                             t5 = round(entry + (5 * risk), 2)
 
                             msg = (
-                                f"🟢 <b>BUY SIGNAL GENERATED (5m Closed)!</b>\n"
+                                f"🟢 <b>BUY SIGNAL GENERATED (Confirmed)!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
                                 f"Status: <b>LONG</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -186,8 +177,8 @@ def run_kk_signal_system():
 
                         elif raw_sell:
                             pos = -1
-                            sl = round(c_high + 50, 2)
-                            entry = round(p_close, 2)
+                            sl = round(curr_high, 2)  # Stop loss = High of signal candle
+                            entry = round(curr_close, 2)
                             risk = abs(sl - entry)
                             if risk < 10: risk = 100
 
@@ -198,7 +189,7 @@ def run_kk_signal_system():
                             t5 = round(entry - (5 * risk), 2)
 
                             msg = (
-                                f"🔴 <b>SELL SIGNAL GENERATED (5m Closed)!</b>\n"
+                                f"🔴 <b>SELL SIGNAL GENERATED (Confirmed)!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
                                 f"Status: <b>SHORT</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"

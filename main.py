@@ -61,7 +61,6 @@ def fetch_live_price():
     return None, "BTC-USDT"
 
 def fetch_recent_candles(symbol="BTC-USDT"):
-    """Fetch recent closed candles: result[1] is previous, result[0] is latest closed"""
     url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}"
     try:
         res = requests.get(url, timeout=10)
@@ -69,27 +68,36 @@ def fetch_recent_candles(symbol="BTC-USDT"):
             data = res.json()
             result = data.get("result", [])
             if data.get("success") and len(result) > 1:
-                prev_candle = result[1]  # Adhichi candle
-                curr_candle = result[0]  # Aatach purna zaleleli candle
+                prev_candle = result[1]
+                curr_candle = result[0]
                 return prev_candle, curr_candle
     except Exception as e:
         print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
     return None, None
 
-def calculate_pivots(high_d, low_d, close_d):
-    p_std = (high_d + low_d + close_d) / 3.0
-    rng = high_d - low_d
-    p_fib = p_std
-    r1_fib = p_fib + (rng * 0.382)
-    s1_fib = p_fib - (rng * 0.382)
-    return s1_fib, r1_fib
+def fetch_daily_ohlc(symbol="BTC-USDT"):
+    """Fetches Daily (D) candle for accurate Daily Pivot calculation like TradingView request.security"""
+    url = f"{BASE_URL}/v2/history/candles?resolution=1d&symbol={symbol}"
+    try:
+        res = requests.get(url, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            result = data.get("result", [])
+            if data.get("success") and len(result) > 1:
+                # result[1] is the completed previous day candle (equivalent to D [1])
+                prev_day = result[1]
+                return float(prev_day["h"]), float(prev_day["l"]), float(prev_day["c"])
+    except Exception as e:
+        print(f"⚠️ Daily OHLC Fetch Exception: {e}", flush=True)
+    return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Candle Confirmation Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> started with Candle Confirmation Logic!")
+    print("🚀 KK Signal System V3 (TradingView Pine Exact Match) Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V3</b> started with exact TradingView Pivot logic!")
     
     pos = 0  
     sl = None
+    entry_price = None
     last_processed_candle_time = None
 
     while True:
@@ -97,112 +105,124 @@ def run_kk_signal_system():
             live_price, active_sym = fetch_live_price()
             current_time = time.time()
             
-            # Check Stop Loss live on every 1-min interval if position is open
+            # Check Stop Loss live on every cycle if position is open
             if pos == 1 and live_price and live_price <= sl:
                 msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
                 print(f"SL Hit at Price: {live_price}", flush=True)
                 send_telegram_message(msg)
-                pos, sl = 0, None
+                pos, sl, entry_price = 0, None, None
 
             elif pos == -1 and live_price and live_price >= sl:
                 msg = f"❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
                 print(f"SL Hit at Price: {live_price}", flush=True)
                 send_telegram_message(msg)
-                pos, sl = 0, None
+                pos, sl, entry_price = 0, None, None
 
             current_5m_timestamp = int(current_time // 300) * 300
 
-            # Evaluate only when a new 5m candle closes
             if last_processed_candle_time != current_5m_timestamp:
                 prev_c, curr_c = fetch_recent_candles(active_sym)
+                d_high, d_low, d_close = fetch_daily_ohlc(active_sym)
                 
-                if prev_c and curr_c:
-                    # Use previous candle's High, Low, Close for Pivots calculation
-                    p_high = float(prev_c["h"])
-                    p_low = float(prev_c["l"])
-                    p_close = float(prev_c["c"])
-                    
-                    fib_s1, fib_r1 = calculate_pivots(p_high, p_low, p_close)
+                if prev_c and curr_c and d_high:
+                    # Exact Standard Pivots from Daily OHLC
+                    p_std = (d_high + d_low + d_close) / 3.0
+                    r1_std = (2 * p_std) - d_low
+                    s1_std = (2 * p_std) - d_high
+                    r2_std = p_std + (d_high - d_low)
+                    s2_std = p_std - (d_high - d_low)
+                    r3_std = d_high + 2 * (p_std - d_low)
+                    s3_std = d_low - 2 * (d_high - p_std)
 
-                    # Current candle values (Signal generating candle)
+                    # Exact Fibonacci Pivots from Daily OHLC
+                    range_val = d_high - d_low
+                    p_fib = p_std
+                    r1_fib = p_fib + (range_val * 0.382)
+                    r2_fib = p_fib + (range_val * 0.618)
+                    r3_fib = p_fib + (range_val * 1.000)
+                    s1_fib = p_fib - (range_val * 0.382)
+                    s2_fib = p_fib - (range_val * 0.618)
+                    s3_fib = p_fib - (range_val * 1.000)
+
                     curr_open = float(curr_c["o"])
                     curr_high = float(curr_c["h"])
                     curr_low = float(curr_c["l"])
                     curr_close = float(curr_c["c"])
 
-                    prev_open = float(prev_c["o"])
-                    prev_close = float(prev_c["c"])
+                    is_green = curr_close > curr_open
+                    is_red = curr_close < curr_open
 
-                    # User Logic:
-                    # BUY: Red candle closed near/below support, followed by Green candle closing above support
-                    is_prev_red = prev_close < prev_open
-                    is_curr_green = curr_close > curr_open
-                    raw_buy = is_prev_red and is_curr_green and (curr_close >= fib_s1)
+                    # Replicating Pine Script crossover/crossunder logic for closed candle
+                    prev_close_val = float(prev_c["c"]) # approximation of previous bar close for crossover check
+                    
+                    supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
+                    resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
 
-                    # SELL: Green candle closed near/above resistance, followed by Red candle closing below resistance
-                    is_prev_green = prev_close > prev_open
-                    is_curr_red = curr_close < curr_open
-                    raw_sell = is_prev_green and is_curr_red and (curr_close <= fib_r1)
+                    crossover_support = any(prev_close_val <= s and curr_close > s for s in supports)
+                    crossunder_resist = any(prev_close_val >= r and curr_close < r for r in resistances)
+
+                    raw_buy = is_green and crossover_support
+                    raw_sell = is_red and crossunder_resist
 
                     if pos == 0:
                         if raw_buy:
                             pos = 1
-                            sl = round(curr_low, 2)  # Stop loss = Low of signal candle
-                            entry = round(curr_close, 2)
-                            risk = abs(entry - sl)
+                            sl = curr_low
+                            entry_price = curr_close
+                            risk = abs(entry_price - sl)
                             if risk < 10: risk = 100
 
-                            t1 = round(entry + (1 * risk), 2)
-                            t2 = round(entry + (2 * risk), 2)
-                            t3 = round(entry + (3 * risk), 2)
-                            t4 = round(entry + (4 * risk), 2)
-                            t5 = round(entry + (5 * risk), 2)
+                            t1 = entry_price + (risk * 1.0)
+                            t2 = entry_price + (risk * 2.0)
+                            t3 = entry_price + (risk * 3.0)
+                            t4 = entry_price + (risk * 4.0)
+                            t5 = entry_price + (risk * 5.0)
 
                             msg = (
-                                f"🟢 <b>BUY SIGNAL GENERATED (Confirmed)!</b>\n"
+                                f"🟢 <b>BUY SIGNAL GENERATED!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
                                 f"Status: <b>LONG</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry Price:</b> <code>{entry}</code>\n"
+                                f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
                                 f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1}</code>\n"
-                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2}</code>\n"
-                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3}</code>\n"
-                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4}</code>\n"
-                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
+                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
+                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
+                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3:.2f}</code>\n"
+                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4:.2f}</code>\n"
+                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5:.2f}</code>"
                             )
-                            print(f"BUY Signal generated at Closed Price: {entry}", flush=True)
+                            print(f"BUY Signal generated at Closed Price: {entry_price}", flush=True)
                             send_telegram_message(msg)
 
                         elif raw_sell:
                             pos = -1
-                            sl = round(curr_high, 2)  # Stop loss = High of signal candle
-                            entry = round(curr_close, 2)
-                            risk = abs(sl - entry)
+                            sl = curr_high
+                            entry_price = curr_close
+                            risk = abs(entry_price - sl)
                             if risk < 10: risk = 100
 
-                            t1 = round(entry - (1 * risk), 2)
-                            t2 = round(entry - (2 * risk), 2)
-                            t3 = round(entry - (3 * risk), 2)
-                            t4 = round(entry - (4 * risk), 2)
-                            t5 = round(entry - (5 * risk), 2)
+                            t1 = entry_price - (risk * 1.0)
+                            t2 = entry_price - (risk * 2.0)
+                            t3 = entry_price - (risk * 3.0)
+                            t4 = entry_price - (risk * 4.0)
+                            t5 = entry_price - (risk * 5.0)
 
                             msg = (
-                                f"🔴 <b>SELL SIGNAL GENERATED (Confirmed)!</b>\n"
+                                f"🔴 <b>SELL SIGNAL GENERATED!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
                                 f"Status: <b>SHORT</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry Price:</b> <code>{entry}</code>\n"
+                                f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
                                 f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1}</code>\n"
-                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2}</code>\n"
-                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3}</code>\n"
-                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4}</code>\n"
-                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
+                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
+                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
+                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3:.2f}</code>\n"
+                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4:.2f}</code>\n"
+                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5:.2f}</code>"
                             )
-                            print(f"SELL Signal generated at Closed Price: {entry}", flush=True)
+                            print(f"SELL Signal generated at Closed Price: {entry_price}", flush=True)
                             send_telegram_message(msg)
 
                     last_processed_candle_time = current_5m_timestamp

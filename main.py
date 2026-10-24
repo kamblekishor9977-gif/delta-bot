@@ -42,8 +42,10 @@ def send_telegram_message(message):
             time.sleep(2)
 
 def fetch_live_price():
-    url = f"{BASE_URL}/v2/tickers"
-    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+    # Added timestamp query parameter to prevent caching and get real live price
+    timestamp = int(time.time())
+    url = f"{BASE_URL}/v2/tickers?t={timestamp}"
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Cache-Control": "no-cache"}
     try:
         res = requests.get(url, headers=headers, timeout=10)
         if res.status_code == 200:
@@ -75,8 +77,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Exact Sync Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> exact minute sync is active!")
+    print("🚀 KK Signal System V2 - Anti-Cache Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> anti-cache live price engine started!")
     
     pos = 0  
     sl = None
@@ -175,7 +177,7 @@ def run_kk_signal_system():
 
             print("----------------------------------------", flush=True)
             
-            # Perfect Minute Boundary Synchronization (Hits exact 00 seconds)
+            # Exact Minute Boundary Synchronization
             sleep_time = 60 - (time.time() % 60)
             time.sleep(sleep_time)
 
@@ -186,4 +188,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-    
+                  

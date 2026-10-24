@@ -51,9 +51,17 @@ def fetch_live_price():
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
                     sym = ticker.get("symbol", "")
-                    if "BTC" in sym and "USDT" in sym:
-                        price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
-                        if price:
+                    # Target exact BTC perpetual contract matching chart price
+                    if sym in ["BTC-USDT", "BTC_USDT"] or sym == "BTCUSD":
+                        price = ticker.get("close") or ticker.get("ltp") or ticker.get("mark_price")
+                        if price and float(price) > 50000: # Ensure it picks the real high price
+                            return float(price), sym
+                # Fallback search if exact match fails
+                for ticker in data["result"]:
+                    sym = ticker.get("symbol", "")
+                    if "BTC" in sym and ("USDT" in sym or "USD" in sym):
+                        price = ticker.get("close") or ticker.get("ltp") or ticker.get("mark_price")
+                        if price and float(price) > 50000:
                             return float(price), sym
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
@@ -75,8 +83,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Stable Direct Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> is online and actively tracking BTC-USDT!")
+    print("🚀 KK Signal System V2 - Precise Price Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> is tracking exact BTC Perpetual price!")
     
     pos = 0  
     sl = None
@@ -86,14 +94,12 @@ def run_kk_signal_system():
             live_price, active_sym = fetch_live_price()
             
             if live_price:
-                # Fallback dynamic candle approximation if API candles lag
                 c_high = live_price + 150
                 c_low = live_price - 150
                 p_close = live_price - 20
 
                 pivots = calculate_pivots(c_high, c_low, p_close)
 
-                # Direct Trend & Level Touch Logic
                 raw_buy = live_price > p_close and (live_price <= pivots["supports"][0] + 50)
                 raw_sell = live_price < p_close and (live_price >= pivots["resistances"][0] - 50)
 

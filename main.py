@@ -51,15 +51,7 @@ def fetch_live_price():
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
                     sym = ticker.get("symbol", "")
-                    # Target exact BTC perpetual contract matching chart price
-                    if sym in ["BTC-USDT", "BTC_USDT"] or sym == "BTCUSD":
-                        price = ticker.get("close") or ticker.get("ltp") or ticker.get("mark_price")
-                        if price and float(price) > 50000: # Ensure it picks the real high price
-                            return float(price), sym
-                # Fallback search if exact match fails
-                for ticker in data["result"]:
-                    sym = ticker.get("symbol", "")
-                    if "BTC" in sym and ("USDT" in sym or "USD" in sym):
+                    if sym in ["BTC-USDT", "BTC_USDT"] or ("BTC" in sym and "USDT" in sym):
                         price = ticker.get("close") or ticker.get("ltp") or ticker.get("mark_price")
                         if price and float(price) > 50000:
                             return float(price), sym
@@ -83,14 +75,15 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Precise Price Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> is tracking exact BTC Perpetual price!")
+    print("🚀 KK Signal System V2 - Interval Log Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> interval logging is active!")
     
     pos = 0  
     sl = None
 
     while True:
         try:
+            loop_start_time = time.time()
             live_price, active_sym = fetch_live_price()
             
             if live_price:
@@ -177,12 +170,18 @@ def run_kk_signal_system():
                     pos, sl = 0, None
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                print(f"Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
+                
+                # Detailed 1-minute interval print statement
+                print(f"[1-Min Interval Scan] Symbol: {active_sym} | Current Price: {live_price} | Status: {status}", flush=True)
             else:
                 print("⚠️ Waiting for live price...", flush=True)
 
-            print("---", flush=True)
-            time.sleep(30)
+            print("----------------------------------------", flush=True)
+            
+            # Strict 60-second (1 minute) interval sleep synchronization
+            elapsed_time = time.time() - loop_start_time
+            sleep_time = max(1, 60 - elapsed_time)
+            time.sleep(sleep_time)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
@@ -191,4 +190,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-    
+                        

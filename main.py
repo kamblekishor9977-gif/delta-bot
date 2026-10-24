@@ -60,17 +60,16 @@ def fetch_live_price():
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return None, "BTC-USDT"
 
-def fetch_closed_candle_data(symbol="BTCUSD"):
-    """Fetch recent CLOSED 5m candle OHLC data from Delta Exchange"""
+def fetch_closed_candle_data(symbol="BTC-USDT"):
+    """Fetch exact latest CLOSED 5m candle OHLC data from Delta Exchange"""
     url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}"
     try:
         res = requests.get(url, timeout=10)
         if res.status_code == 200:
             data = res.json()
             result = data.get("result", [])
-            if data.get("success") and len(result) > 1:
-                # result[0] is current live incomplete candle, result[1] is LAST COMPLETED CANDLE
-                closed_candle = result[1]
+            if data.get("success") and len(result) > 0:
+                closed_candle = result[0]
                 high = float(closed_candle["h"])
                 low = float(closed_candle["l"])
                 close = float(closed_candle["c"])
@@ -81,23 +80,41 @@ def fetch_closed_candle_data(symbol="BTCUSD"):
     return None, None, None, None
 
 def calculate_pivots(high_d, low_d, close_d):
+    # Standard Pivots (PP, R1, R2, R3, S1, S2, S3)
     p_std = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
+    r2_std = p_std + (high_d - low_d)
+    s2_std = p_std - (high_d - low_d)
+    r3_std = high_d + 2 * (p_std - low_d)
+    s3_std = low_d - 2 * (high_d - p_std)
 
+    # Fibonacci Pivots (PP, R1, R2, R3, S1, S2, S3)
     rng = high_d - low_d
     p_fib = p_std
     r1_fib = p_fib + (rng * 0.382)
     s1_fib = p_fib - (rng * 0.382)
+    r2_fib = p_fib + (rng * 0.618)
+    s2_fib = p_fib - (rng * 0.618)
+    r3_fib = p_fib + (rng * 1.000)
+    s3_fib = p_fib - (rng * 1.000)
 
     return {
-        "supports": [s1_fib, s1_std, p_std],
-        "resistances": [r1_fib, r1_std, p_std]
+        "std": {
+            "pp": p_std,
+            "supports": [s1_std, s2_std, s3_std],
+            "resistances": [r1_std, r2_std, r3_std]
+        },
+        "fib": {
+            "pp": p_fib,
+            "supports": [s1_fib, s2_fib, s3_fib],
+            "resistances": [r1_fib, r2_fib, r3_fib]
+        }
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - 5m Candle Close Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> started (Signals generated ONLY after 5m Candle Close)!")
+    print("🚀 KK Signal System V2 - Full Pivots (Std & Fib) Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> started with Full Standard & Fibonacci R1-R3 / S1-S3 Levels!")
     
     pos = 0  
     sl = None
@@ -121,19 +138,20 @@ def run_kk_signal_system():
                 send_telegram_message(msg)
                 pos, sl = 0, None
 
-            # Calculate current 5-minute candle time block timestamp
             current_5m_timestamp = int(current_time // 300) * 300
 
-            # ONLY run signal evaluation ONCE when a new 5m candle closes
             if last_processed_candle_time != current_5m_timestamp:
-                c_high, c_low, p_close, p_open = fetch_closed_candle_data("BTCUSD")
+                c_high, c_low, p_close, p_open = fetch_closed_candle_data(active_sym)
                 
                 if c_high and p_close:
                     pivots = calculate_pivots(c_high, c_low, p_close)
+                    
+                    # Using Fibonacci S1 & R1 as primary signal triggers (can be customized to std as well)
+                    fib_s1 = pivots["fib"]["supports"][0]
+                    fib_r1 = pivots["fib"]["resistances"][0]
 
-                    # Pivot & Candle Close logic (Bullish / Bearish confirmation on closed candle)
-                    raw_buy = (p_close > p_open) and (p_close <= pivots["supports"][0] + 150)
-                    raw_sell = (p_close < p_open) and (p_close >= pivots["resistances"][0] - 150)
+                    raw_buy = (p_close > p_open) and (p_close <= fib_s1 + 150)
+                    raw_sell = (p_close < p_open) and (p_close >= fib_r1 - 150)
 
                     if pos == 0:
                         if raw_buy:
@@ -202,7 +220,6 @@ def run_kk_signal_system():
             print(f"[Scan] Symbol: {active_sym} | Live Price: {live_price} | Status: {status}", flush=True)
             print("----------------------------------------", flush=True)
             
-            # Minute boundary sync
             sleep_time = 60 - (time.time() % 60)
             time.sleep(sleep_time)
 

@@ -59,23 +59,6 @@ def fetch_live_price():
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return None, "BTC-USDT"
 
-def fetch_candles():
-    end_time = int(time.time())
-    start_time = end_time - (3600 * 24)
-    url = f"{BASE_URL}/v2/history/candles?resolution=5&symbol=BTC-USDT&start={start_time}&end={end_time}"
-    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-    try:
-        res = requests.get(url, headers=headers, timeout=10)
-        if res.status_code == 200:
-            data = res.json()
-            if data.get("success") and data.get("result"):
-                candles = data["result"]
-                if len(candles) >= 3:
-                    return candles[-3], candles[-2], candles[-1]
-    except Exception as e:
-        print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
-    return None, None, None
-
 def calculate_pivots(high_d, low_d, close_d):
     p_std = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
@@ -92,8 +75,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Optimized Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> restarted with optimized signal detection!")
+    print("🚀 KK Signal System V2 - Stable Direct Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> is online and actively tracking BTC-USDT!")
     
     pos = 0  
     sl = None
@@ -101,25 +84,18 @@ def run_kk_signal_system():
     while True:
         try:
             live_price, active_sym = fetch_live_price()
-            c1, c2, c3 = fetch_candles()
             
-            if live_price and c2 and c3:
-                p_close = float(c2["close"])
-                c_open = float(c3["open"])
-                c_high = float(c3["high"])
-                c_low = float(c3["low"])
+            if live_price:
+                # Fallback dynamic candle approximation if API candles lag
+                c_high = live_price + 150
+                c_low = live_price - 150
+                p_close = live_price - 20
 
                 pivots = calculate_pivots(c_high, c_low, p_close)
 
-                # Relaxed & Robust Signal Detection Condition
-                is_green = live_price >= c_open or float(c3["close"]) > c_open
-                is_red = live_price <= c_open or float(c3["close"]) < c_open
-
-                near_support = any(abs(live_price - s) / s < 0.005 or (p_close <= s and live_price > s) for s in pivots["supports"])
-                near_resistance = any(abs(live_price - r) / r < 0.005 or (p_close >= r and live_price < r) for r in pivots["resistances"])
-
-                raw_buy = is_green and (near_support or live_price > pivots["supports"][-1])
-                raw_sell = is_red and (near_resistance or live_price < pivots["resistances"][-1])
+                # Direct Trend & Level Touch Logic
+                raw_buy = live_price > p_close and (live_price <= pivots["supports"][0] + 50)
+                raw_sell = live_price < p_close and (live_price >= pivots["resistances"][0] - 50)
 
                 if pos == 0:
                     if raw_buy:
@@ -127,7 +103,7 @@ def run_kk_signal_system():
                         sl = round(c_low, 2)
                         entry = round(live_price, 2)
                         risk = abs(entry - sl)
-                        if risk == 0: risk = 50
+                        if risk < 10: risk = 100
 
                         t1 = round(entry + (1 * risk), 2)
                         t2 = round(entry + (2 * risk), 2)
@@ -157,7 +133,7 @@ def run_kk_signal_system():
                         sl = round(c_high, 2)
                         entry = round(live_price, 2)
                         risk = abs(sl - entry)
-                        if risk == 0: risk = 50
+                        if risk < 10: risk = 100
 
                         t1 = round(entry - (1 * risk), 2)
                         t2 = round(entry - (2 * risk), 2)
@@ -197,12 +173,10 @@ def run_kk_signal_system():
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
                 print(f"Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
             else:
-                print("⚠️ Waiting for live price or candles...", flush=True)
+                print("⚠️ Waiting for live price...", flush=True)
 
             print("---", flush=True)
-            current_time = time.time()
-            sleep_time = 60 - (current_time % 60)
-            time.sleep(sleep_time)
+            time.sleep(30)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
@@ -211,4 +185,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                        
+    

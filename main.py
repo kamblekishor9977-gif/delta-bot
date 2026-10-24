@@ -75,15 +75,14 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Interval Log Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> interval logging is active!")
+    print("🚀 KK Signal System V2 - Exact Sync Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> exact minute sync is active!")
     
     pos = 0  
     sl = None
 
     while True:
         try:
-            loop_start_time = time.time()
             live_price, active_sym = fetch_live_price()
             
             if live_price:
@@ -170,17 +169,14 @@ def run_kk_signal_system():
                     pos, sl = 0, None
 
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
-                
-                # Detailed 1-minute interval print statement
                 print(f"[1-Min Interval Scan] Symbol: {active_sym} | Current Price: {live_price} | Status: {status}", flush=True)
             else:
                 print("⚠️ Waiting for live price...", flush=True)
 
             print("----------------------------------------", flush=True)
             
-            # Strict 60-second (1 minute) interval sleep synchronization
-            elapsed_time = time.time() - loop_start_time
-            sleep_time = max(1, 60 - elapsed_time)
+            # Perfect Minute Boundary Synchronization (Hits exact 00 seconds)
+            sleep_time = 60 - (time.time() % 60)
             time.sleep(sleep_time)
 
         except Exception as e:
@@ -190,4 +186,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                        
+    

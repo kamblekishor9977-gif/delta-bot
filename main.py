@@ -40,23 +40,6 @@ def send_telegram_message(message):
             print(f"⚠️ Telegram Alert Retry ({attempt+1}/3): {e}", flush=True)
             time.sleep(2)
 
-def fetch_candle_data(symbol="BTCUSD"):
-    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}"
-    try:
-        res = requests.get(url, timeout=10)
-        if res.status_code == 200:
-            data = res.json()
-            if data.get("success") and len(data.get("result", [])) > 1:
-                prev_candle = data["result"][1]
-                high = float(prev_candle["h"])
-                low = float(prev_candle["l"])
-                close = float(prev_candle["c"])
-                open_p = float(prev_candle["o"])
-                return high, low, close, open_p
-    except Exception as e:
-        print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
-    return None, None, None, None
-
 def fetch_live_price():
     timestamp = int(time.time())
     url = f"{BASE_URL}/v2/tickers?t={timestamp}"
@@ -76,6 +59,24 @@ def fetch_live_price():
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return None, "BTC-USDT"
 
+def fetch_candle_data(symbol="BTCUSD"):
+    """Fetch real 5-minute candle OHLC data from Delta Exchange"""
+    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}"
+    try:
+        res = requests.get(url, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            if data.get("success") and len(data.get("result", [])) > 1:
+                prev_candle = data["result"][1]
+                high = float(prev_candle["h"])
+                low = float(prev_candle["l"])
+                close = float(prev_candle["c"])
+                open_p = float(prev_candle["o"])
+                return high, low, close, open_p
+    except Exception as e:
+        print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
+    return None, None, None, None
+
 def calculate_pivots(high_d, low_d, close_d):
     p_std = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
@@ -92,8 +93,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Pivot & Fibonacci Logic Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> restarted with original Pivot & Fibonacci Logic!")
+    print("🚀 KK Signal System V2 - Real Candle Pivot Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> started with Real Candle Pivot & Fibonacci Logic!")
     
     pos = 0  
     sl = None
@@ -106,9 +107,9 @@ def run_kk_signal_system():
             if live_price and c_high:
                 pivots = calculate_pivots(c_high, c_low, p_close)
 
-                # Original Support & Resistance Logic with proper tolerance
-                raw_buy = (live_price > p_close) and (live_price <= pivots["supports"][0] + 100)
-                raw_sell = (live_price < p_close) and (live_price >= pivots["resistances"][0] - 100)
+                # Real Pivot Support & Resistance Conditions with reasonable tolerance
+                raw_buy = (live_price > p_close) and (live_price <= pivots["supports"][0] + 150)
+                raw_sell = (live_price < p_close) and (live_price >= pivots["resistances"][0] - 150)
 
                 # STRICT RULE: No new signal until SL hits (pos must be 0)
                 if pos == 0:
@@ -202,4 +203,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                        
+    

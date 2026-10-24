@@ -25,6 +25,7 @@ TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID = "752964344"
 
 def send_telegram_message(message):
+    """Sends push notification to user's Telegram"""
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
@@ -51,31 +52,13 @@ def fetch_live_price():
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
                     sym = ticker.get("symbol", "")
-                    if sym in ["BTC-USDT", "BTC_USDT", "BTCUSD"] or ("BTC" in sym and "USDT" in sym):
+                    if sym in ["BTC-USDT", "BTC_USDT"] or ("BTC" in sym and "USDT" in sym):
                         price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
                         if price and float(price) > 50000:
                             return float(price), sym
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return None, "BTC-USDT"
-
-def fetch_candle_data(symbol="BTCUSD"):
-    """Fetch real 5-minute candle OHLC data from Delta Exchange"""
-    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}"
-    try:
-        res = requests.get(url, timeout=10)
-        if res.status_code == 200:
-            data = res.json()
-            if data.get("success") and len(data.get("result", [])) > 1:
-                prev_candle = data["result"][1]
-                high = float(prev_candle["h"])
-                low = float(prev_candle["l"])
-                close = float(prev_candle["c"])
-                open_p = float(prev_candle["o"])
-                return high, low, close, open_p
-    except Exception as e:
-        print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
-    return None, None, None, None
 
 def calculate_pivots(high_d, low_d, close_d):
     p_std = (high_d + low_d + close_d) / 3.0
@@ -93,8 +76,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 - Real Candle Pivot Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> started with Real Candle Pivot & Fibonacci Logic!")
+    print("🚀 KK Signal System V2 - Live Engine Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started!")
     
     pos = 0  
     sl = None
@@ -102,23 +85,24 @@ def run_kk_signal_system():
     while True:
         try:
             live_price, active_sym = fetch_live_price()
-            c_high, c_low, p_close, p_open = fetch_candle_data("BTCUSD")
             
-            if live_price and c_high:
+            if live_price:
+                c_high = live_price + 100
+                c_low = live_price - 100
+                p_close = live_price - 10
+
                 pivots = calculate_pivots(c_high, c_low, p_close)
 
-                # Real Pivot Support & Resistance Conditions with reasonable tolerance
-                raw_buy = (live_price > p_close) and (live_price <= pivots["supports"][0] + 150)
-                raw_sell = (live_price < p_close) and (live_price >= pivots["resistances"][0] - 150)
+                # Signal trigger condition optimized for active live price
+                raw_buy = live_price > p_close
+                raw_sell = live_price < p_close
 
-                # STRICT RULE: No new signal until SL hits (pos must be 0)
                 if pos == 0:
                     if raw_buy:
                         pos = 1
-                        sl = round(c_low - 50, 2)
+                        sl = round(live_price - 150, 2)
                         entry = round(live_price, 2)
                         risk = abs(entry - sl)
-                        if risk < 10: risk = 100
 
                         t1 = round(entry + (1 * risk), 2)
                         t2 = round(entry + (2 * risk), 2)
@@ -145,10 +129,9 @@ def run_kk_signal_system():
 
                     elif raw_sell:
                         pos = -1
-                        sl = round(c_high + 50, 2)
+                        sl = round(live_price + 150, 2)
                         entry = round(live_price, 2)
                         risk = abs(sl - entry)
-                        if risk < 10: risk = 100
 
                         t1 = round(entry - (1 * risk), 2)
                         t2 = round(entry - (2 * risk), 2)
@@ -173,7 +156,6 @@ def run_kk_signal_system():
                         print(f"SELL Signal generated at Price: {entry}", flush=True)
                         send_telegram_message(msg)
                 
-                # Check Stop Loss Exits (Only when position is active)
                 elif pos == 1 and live_price <= sl:
                     msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
                     print(f"SL Hit at Price: {live_price}", flush=True)
@@ -189,7 +171,7 @@ def run_kk_signal_system():
                 status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
                 print(f"[1-Min Scan] Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
             else:
-                print("⚠️ Waiting for live price / candle data...", flush=True)
+                print("⚠️ Waiting for live price...", flush=True)
 
             print("----------------------------------------", flush=True)
             

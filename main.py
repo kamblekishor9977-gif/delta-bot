@@ -8,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V3 is Active & Running!")
+        self.wfile.write(b"KK Signal System V3.3 Exact Pattern Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -90,8 +90,8 @@ def fetch_daily_ohlc(symbol="BTC-USDT"):
     return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V3 (Reversal Logic Active)!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V3</b> started with Position Reversal & TradingView Logic!")
+    print("🚀 KK Signal System V3.3 (2-Candle Exact Pattern Engine) Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V3.3</b> started with exact 2-Candle Pattern Logic!")
     
     pos = 0  
     sl = None
@@ -103,7 +103,7 @@ def run_kk_signal_system():
             live_price, active_sym = fetch_live_price()
             current_time = time.time()
             
-            # Check Stop Loss live on every cycle if position is open
+            # Check Stop Loss live on every cycle if position is open (Fixed SL)
             if pos == 1 and live_price and live_price <= sl:
                 msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
                 print(f"SL Hit at Price: {live_price}", flush=True)
@@ -116,9 +116,12 @@ def run_kk_signal_system():
                 send_telegram_message(msg)
                 pos, sl, entry_price = 0, None, None
 
+            # Exact 5-minute block sync (300 seconds = 5 mins)
             current_5m_timestamp = int(current_time // 300) * 300
 
             if last_processed_candle_time != current_5m_timestamp:
+                time.sleep(2) # API indexing buffer
+                
                 prev_c, curr_c = fetch_recent_candles(active_sym)
                 d_high, d_low, d_close = fetch_daily_ohlc(active_sym)
                 
@@ -140,29 +143,38 @@ def run_kk_signal_system():
                     s2_fib = p_fib - (range_val * 0.618)
                     s3_fib = p_fib - (range_val * 1.000)
 
+                    prev_open = float(prev_c["o"])
+                    prev_close = float(prev_c["c"])
+
                     curr_open = float(curr_c["o"])
-                    curr_high = float(curr_c["h"])
-                    curr_low = float(curr_c["l"])
                     curr_close = float(curr_c["c"])
 
-                    is_green = curr_close > curr_open
-                    is_red = curr_close < curr_open
-
-                    prev_close_val = float(prev_c["c"])
-                    
                     supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
                     resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
 
-                    crossover_support = any(prev_close_val <= s and curr_close > s for s in supports)
-                    crossunder_resist = any(prev_close_val >= r and curr_close < r for r in resistances)
+                    # User Exact Logic:
+                    # BUY: Previous candle is RED and closed below support, Current candle is GREEN and closed above support
+                    is_prev_red = prev_close < prev_open
+                    is_prev_below_support = any(prev_close <= s for s in supports)
+                    
+                    is_curr_green = curr_close > curr_open
+                    is_curr_above_support = any(curr_close >= s for s in supports)
 
-                    raw_buy = is_green and crossover_support
-                    raw_sell = is_red and crossunder_resist
+                    raw_buy = (is_prev_red and is_prev_below_support) and (is_curr_green and is_curr_above_support)
+
+                    # SELL: Previous candle is GREEN and closed above resistance, Current candle is RED and closed below resistance
+                    is_prev_green = prev_close > prev_open
+                    is_prev_above_resist = any(prev_close >= r for r in resistances)
+
+                    is_curr_red = curr_close < curr_open
+                    is_curr_below_resist = any(curr_close <= r for r in resistances)
+
+                    raw_sell = (is_prev_green and is_prev_above_resist) and (is_curr_red and is_curr_below_resist)
 
                     # Position & Reversal Handling
                     if raw_buy and pos != 1:
                         pos = 1
-                        sl = curr_low
+                        sl = float(curr_c["l"])  # Fixed SL = Low of current signal candle
                         entry_price = curr_close
                         risk = abs(entry_price - sl)
                         if risk < 10: risk = 100
@@ -179,7 +191,7 @@ def run_kk_signal_system():
                             f"Status: <b>LONG</b>\n"
                             f"━━━━━━━━━━━━━━━━━━━━\n"
                             f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
-                            f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
+                            f"🛑 <b>Stop Loss (Fixed):</b> <code>{sl}</code>\n"
                             f"━━━━━━━━━━━━━━━━━━━━\n"
                             f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
                             f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
@@ -192,7 +204,7 @@ def run_kk_signal_system():
 
                     elif raw_sell and pos != -1:
                         pos = -1
-                        sl = curr_high
+                        sl = float(curr_c["h"])  # Fixed SL = High of current signal candle
                         entry_price = curr_close
                         risk = abs(entry_price - sl)
                         if risk < 10: risk = 100
@@ -209,7 +221,7 @@ def run_kk_signal_system():
                             f"Status: <b>SHORT</b>\n"
                             f"━━━━━━━━━━━━━━━━━━━━\n"
                             f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
-                            f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
+                            f"🛑 <b>Stop Loss (Fixed):</b> <code>{sl}</code>\n"
                             f"━━━━━━━━━━━━━━━━━━━━\n"
                             f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
                             f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
@@ -226,12 +238,11 @@ def run_kk_signal_system():
             print(f"[Scan] Symbol: {active_sym} | Live Price: {live_price} | Status: {status}", flush=True)
             print("----------------------------------------", flush=True)
             
-            sleep_time = 60 - (time.time() % 60)
-            time.sleep(sleep_time)
+            time.sleep(10)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
-            time.sleep(10)
+            time.sleep(5)
 
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()

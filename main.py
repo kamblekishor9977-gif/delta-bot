@@ -8,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V2 is Active & Running!")
+        self.wfile.write(b"KK Signal System V3 is Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -76,7 +76,6 @@ def fetch_recent_candles(symbol="BTC-USDT"):
     return None, None
 
 def fetch_daily_ohlc(symbol="BTC-USDT"):
-    """Fetches Daily (D) candle for accurate Daily Pivot calculation like TradingView request.security"""
     url = f"{BASE_URL}/v2/history/candles?resolution=1d&symbol={symbol}"
     try:
         res = requests.get(url, timeout=10)
@@ -84,7 +83,6 @@ def fetch_daily_ohlc(symbol="BTC-USDT"):
             data = res.json()
             result = data.get("result", [])
             if data.get("success") and len(result) > 1:
-                # result[1] is the completed previous day candle (equivalent to D [1])
                 prev_day = result[1]
                 return float(prev_day["h"]), float(prev_day["l"]), float(prev_day["c"])
     except Exception as e:
@@ -92,8 +90,8 @@ def fetch_daily_ohlc(symbol="BTC-USDT"):
     return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V3 (TradingView Pine Exact Match) Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V3</b> started with exact TradingView Pivot logic!")
+    print("🚀 KK Signal System V3 (Reversal Logic Active)!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V3</b> started with Position Reversal & TradingView Logic!")
     
     pos = 0  
     sl = None
@@ -125,7 +123,6 @@ def run_kk_signal_system():
                 d_high, d_low, d_close = fetch_daily_ohlc(active_sym)
                 
                 if prev_c and curr_c and d_high:
-                    # Exact Standard Pivots from Daily OHLC
                     p_std = (d_high + d_low + d_close) / 3.0
                     r1_std = (2 * p_std) - d_low
                     s1_std = (2 * p_std) - d_high
@@ -134,7 +131,6 @@ def run_kk_signal_system():
                     r3_std = d_high + 2 * (p_std - d_low)
                     s3_std = d_low - 2 * (d_high - p_std)
 
-                    # Exact Fibonacci Pivots from Daily OHLC
                     range_val = d_high - d_low
                     p_fib = p_std
                     r1_fib = p_fib + (range_val * 0.382)
@@ -152,8 +148,7 @@ def run_kk_signal_system():
                     is_green = curr_close > curr_open
                     is_red = curr_close < curr_open
 
-                    # Replicating Pine Script crossover/crossunder logic for closed candle
-                    prev_close_val = float(prev_c["c"]) # approximation of previous bar close for crossover check
+                    prev_close_val = float(prev_c["c"])
                     
                     supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
                     resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
@@ -164,66 +159,66 @@ def run_kk_signal_system():
                     raw_buy = is_green and crossover_support
                     raw_sell = is_red and crossunder_resist
 
-                    if pos == 0:
-                        if raw_buy:
-                            pos = 1
-                            sl = curr_low
-                            entry_price = curr_close
-                            risk = abs(entry_price - sl)
-                            if risk < 10: risk = 100
+                    # Position & Reversal Handling
+                    if raw_buy and pos != 1:
+                        pos = 1
+                        sl = curr_low
+                        entry_price = curr_close
+                        risk = abs(entry_price - sl)
+                        if risk < 10: risk = 100
 
-                            t1 = entry_price + (risk * 1.0)
-                            t2 = entry_price + (risk * 2.0)
-                            t3 = entry_price + (risk * 3.0)
-                            t4 = entry_price + (risk * 4.0)
-                            t5 = entry_price + (risk * 5.0)
+                        t1 = entry_price + (risk * 1.0)
+                        t2 = entry_price + (risk * 2.0)
+                        t3 = entry_price + (risk * 3.0)
+                        t4 = entry_price + (risk * 4.0)
+                        t5 = entry_price + (risk * 5.0)
 
-                            msg = (
-                                f"🟢 <b>BUY SIGNAL GENERATED!</b>\n"
-                                f"Symbol: <b>{active_sym}</b>\n"
-                                f"Status: <b>LONG</b>\n"
-                                f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
-                                f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
-                                f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
-                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
-                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3:.2f}</code>\n"
-                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4:.2f}</code>\n"
-                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5:.2f}</code>"
-                            )
-                            print(f"BUY Signal generated at Closed Price: {entry_price}", flush=True)
-                            send_telegram_message(msg)
+                        msg = (
+                            f"🟢 <b>BUY SIGNAL / REVERSAL GENERATED!</b>\n"
+                            f"Symbol: <b>{active_sym}</b>\n"
+                            f"Status: <b>LONG</b>\n"
+                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                            f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
+                            f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
+                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                            f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
+                            f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
+                            f"🎯 <b>Target 1:3</b> ➜ <code>{t3:.2f}</code>\n"
+                            f"🎯 <b>Target 1:4</b> ➜ <code>{t4:.2f}</code>\n"
+                            f"🎯 <b>Target 1:5</b> ➜ <code>{t5:.2f}</code>"
+                        )
+                        print(f"BUY Signal generated at Closed Price: {entry_price}", flush=True)
+                        send_telegram_message(msg)
 
-                        elif raw_sell:
-                            pos = -1
-                            sl = curr_high
-                            entry_price = curr_close
-                            risk = abs(entry_price - sl)
-                            if risk < 10: risk = 100
+                    elif raw_sell and pos != -1:
+                        pos = -1
+                        sl = curr_high
+                        entry_price = curr_close
+                        risk = abs(entry_price - sl)
+                        if risk < 10: risk = 100
 
-                            t1 = entry_price - (risk * 1.0)
-                            t2 = entry_price - (risk * 2.0)
-                            t3 = entry_price - (risk * 3.0)
-                            t4 = entry_price - (risk * 4.0)
-                            t5 = entry_price - (risk * 5.0)
+                        t1 = entry_price - (risk * 1.0)
+                        t2 = entry_price - (risk * 2.0)
+                        t3 = entry_price - (risk * 3.0)
+                        t4 = entry_price - (risk * 4.0)
+                        t5 = entry_price - (risk * 5.0)
 
-                            msg = (
-                                f"🔴 <b>SELL SIGNAL GENERATED!</b>\n"
-                                f"Symbol: <b>{active_sym}</b>\n"
-                                f"Status: <b>SHORT</b>\n"
-                                f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
-                                f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
-                                f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
-                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
-                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3:.2f}</code>\n"
-                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4:.2f}</code>\n"
-                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5:.2f}</code>"
-                            )
-                            print(f"SELL Signal generated at Closed Price: {entry_price}", flush=True)
-                            send_telegram_message(msg)
+                        msg = (
+                            f"🔴 <b>SELL SIGNAL / REVERSAL GENERATED!</b>\n"
+                            f"Symbol: <b>{active_sym}</b>\n"
+                            f"Status: <b>SHORT</b>\n"
+                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                            f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
+                            f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
+                            f"━━━━━━━━━━━━━━━━━━━━\n"
+                            f"🎯 <b>Target 1:1</b> ➜ <code>{t1:.2f}</code>\n"
+                            f"🎯 <b>Target 1:2</b> ➜ <code>{t2:.2f}</code>\n"
+                            f"🎯 <b>Target 1:3</b> ➜ <code>{t3:.2f}</code>\n"
+                            f"🎯 <b>Target 1:4</b> ➜ <code>{t4:.2f}</code>\n"
+                            f"🎯 <b>Target 1:5</b> ➜ <code>{t5:.2f}</code>"
+                        )
+                        print(f"SELL Signal generated at Closed Price: {entry_price}", flush=True)
+                        send_telegram_message(msg)
 
                     last_processed_candle_time = current_5m_timestamp
 

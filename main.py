@@ -8,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V3.3 Exact Pattern Active & Running!")
+        self.wfile.write(b"KK Signal System V3.4 Buffer Match Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -90,8 +90,8 @@ def fetch_daily_ohlc(symbol="BTC-USDT"):
     return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V3.3 (2-Candle Exact Pattern Engine) Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V3.3</b> started with exact 2-Candle Pattern Logic!")
+    print("🚀 KK Signal System V3.4 (Buffer & Exact Timing Engine) Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V3.4</b> started with Buffer Tolerance & Exact Timing!")
     
     pos = 0  
     sl = None
@@ -116,11 +116,12 @@ def run_kk_signal_system():
                 send_telegram_message(msg)
                 pos, sl, entry_price = 0, None, None
 
-            # Exact 5-minute block sync (300 seconds = 5 mins)
+            # Exact 5-minute block calculation (300 seconds = 5 mins)
             current_5m_timestamp = int(current_time // 300) * 300
 
             if last_processed_candle_time != current_5m_timestamp:
-                time.sleep(2) # API indexing buffer
+                # Wait 3 seconds to let Delta Exchange API index the closed candle perfectly
+                time.sleep(3)
                 
                 prev_c, curr_c = fetch_recent_candles(active_sym)
                 d_high, d_low, d_close = fetch_daily_ohlc(active_sym)
@@ -152,29 +153,27 @@ def run_kk_signal_system():
                     supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
                     resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
 
-                    # User Exact Logic:
-                    # BUY: Previous candle is RED and closed below support, Current candle is GREEN and closed above support
+                    # 2-Candle Pattern with Buffer Tolerance (±80 USDT) for Perfect Chart Match
                     is_prev_red = prev_close < prev_open
-                    is_prev_below_support = any(prev_close <= s for s in supports)
+                    is_prev_below_support = any(prev_close <= (s + 80) for s in supports)
                     
                     is_curr_green = curr_close > curr_open
-                    is_curr_above_support = any(curr_close >= s for s in supports)
+                    is_curr_above_support = any(curr_close >= (s - 80) for s in supports)
 
                     raw_buy = (is_prev_red and is_prev_below_support) and (is_curr_green and is_curr_above_support)
 
-                    # SELL: Previous candle is GREEN and closed above resistance, Current candle is RED and closed below resistance
                     is_prev_green = prev_close > prev_open
-                    is_prev_above_resist = any(prev_close >= r for r in resistances)
+                    is_prev_above_resist = any(prev_close >= (r - 80) for r in resistances)
 
                     is_curr_red = curr_close < curr_open
-                    is_curr_below_resist = any(curr_close <= r for r in resistances)
+                    is_curr_below_resist = any(curr_close <= (r + 80) for r in resistances)
 
                     raw_sell = (is_prev_green and is_prev_above_resist) and (is_curr_red and is_curr_below_resist)
 
                     # Position & Reversal Handling
                     if raw_buy and pos != 1:
                         pos = 1
-                        sl = float(curr_c["l"])  # Fixed SL = Low of current signal candle
+                        sl = float(curr_c["l"])  # Fixed SL = Low of signal candle
                         entry_price = curr_close
                         risk = abs(entry_price - sl)
                         if risk < 10: risk = 100
@@ -204,7 +203,7 @@ def run_kk_signal_system():
 
                     elif raw_sell and pos != -1:
                         pos = -1
-                        sl = float(curr_c["h"])  # Fixed SL = High of current signal candle
+                        sl = float(curr_c["h"])  # Fixed SL = High of signal candle
                         entry_price = curr_close
                         risk = abs(entry_price - sl)
                         if risk < 10: risk = 100
@@ -238,7 +237,8 @@ def run_kk_signal_system():
             print(f"[Scan] Symbol: {active_sym} | Live Price: {live_price} | Status: {status}", flush=True)
             print("----------------------------------------", flush=True)
             
-            time.sleep(10)
+            # Precise sleeping to align right before the next 5-minute block
+            time.sleep(5)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)

@@ -8,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System Final 5m Interval Active & Running!")
+        self.wfile.write(b"KK Signal System Debug Mode Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -87,8 +87,8 @@ def fetch_daily_ohlc(symbol="BTC-USDT"):
     return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System 5m Interval Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System</b> started with 5-minute interval sync!")
+    print("🚀 KK Signal System Debug Version Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System Debug Mode</b> started!")
     
     pos = 0  
     sl = None
@@ -145,6 +145,12 @@ def run_kk_signal_system():
                     supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
                     resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
 
+                    # Detailed Debug Prints for verification
+                    print(f"--- 📊 5M CANDLE EVALUATION ---", flush=True)
+                    print(f"Prev Candle: Open={p_open}, Close={p_close} | Curr Candle: Open={c_open}, Close={c_close}", flush=True)
+                    print(f"Key Supports: S1_Fib={s1_fib:.2f}, S1_Std={s1_std:.2f}", flush=True)
+                    print(f"Key Resistances: R1_Fib={r1_fib:.2f}, R1_Std={r1_std:.2f}", flush=True)
+
                     is_prev_red = p_close < p_open
                     is_prev_below_sup = any(p_close <= (s + 60) for s in supports)
                     is_curr_green = c_close > c_open
@@ -158,6 +164,8 @@ def run_kk_signal_system():
                     is_curr_below_res = any(c_close <= (r + 60) for r in resistances)
 
                     raw_sell = (is_prev_green and is_prev_above_res) and (is_curr_red and is_curr_below_res)
+
+                    print(f"Raw Buy Signal: {raw_buy} | Raw Sell Signal: {raw_sell}", flush=True)
 
                     if raw_buy and pos != 1:
                         pos = 1
@@ -212,9 +220,8 @@ def run_kk_signal_system():
             status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
             print(f"[Scan] Symbol: {active_sym} | Live Price: {live_price} | Status: {status}", flush=True)
             
-            # Exact 5-min calculation for sleep: sleep until the next 5-minute boundary starts
             time_to_next_5m = 300 - (time.time() % 300)
-            time.sleep(time_to_next_5m + 2) # Sleep precisely for the remaining seconds of the 5m block + 2s buffer
+            time.sleep(time_to_next_5m + 2)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
@@ -223,4 +230,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-    
+                        

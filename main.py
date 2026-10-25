@@ -8,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System Final Version is Active & Running!")
+        self.wfile.write(b"KK Signal System Final 5m Interval Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -87,8 +87,8 @@ def fetch_daily_ohlc(symbol="BTC-USDT"):
     return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System Final Version Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System Final</b> is up and running!")
+    print("🚀 KK Signal System 5m Interval Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System</b> started with 5-minute interval sync!")
     
     pos = 0  
     sl = None
@@ -145,7 +145,6 @@ def run_kk_signal_system():
                     supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
                     resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
 
-                    # Pattern conditions with 60 USDT tolerance buffer for perfect chart matching
                     is_prev_red = p_close < p_open
                     is_prev_below_sup = any(p_close <= (s + 60) for s in supports)
                     is_curr_green = c_close > c_open
@@ -160,10 +159,9 @@ def run_kk_signal_system():
 
                     raw_sell = (is_prev_green and is_prev_above_res) and (is_curr_red and is_curr_below_res)
 
-                    # Execution & Reversal
                     if raw_buy and pos != 1:
                         pos = 1
-                        sl = float(curr_c["l"])  # Fixed SL = Low of signal candle
+                        sl = float(curr_c["l"])
                         entry_price = c_close
                         risk = abs(entry_price - sl)
                         if risk < 10: risk = 100
@@ -187,7 +185,7 @@ def run_kk_signal_system():
 
                     elif raw_sell and pos != -1:
                         pos = -1
-                        sl = float(curr_c["h"])  # Fixed SL = High of signal candle
+                        sl = float(curr_c["h"])
                         entry_price = c_close
                         risk = abs(entry_price - sl)
                         if risk < 10: risk = 100
@@ -213,11 +211,14 @@ def run_kk_signal_system():
 
             status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
             print(f"[Scan] Symbol: {active_sym} | Live Price: {live_price} | Status: {status}", flush=True)
-            time.sleep(5)
+            
+            # Exact 5-min calculation for sleep: sleep until the next 5-minute boundary starts
+            time_to_next_5m = 300 - (time.time() % 300)
+            time.sleep(time_to_next_5m + 2) # Sleep precisely for the remaining seconds of the 5m block + 2s buffer
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
-            time.sleep(5)
+            time.sleep(10)
 
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()

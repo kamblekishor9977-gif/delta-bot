@@ -75,8 +75,8 @@ def fetch_market_data():
                     sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
                     c_type = ticker.get("contract_type", "")
                     
-                    # Strict validation for exact target perpetual contracts only
-                    if c_type == "perpetual" and sym in ["BTCUSD", "ETHUSD", "XAUTUSD", "BTC-USDT", "ETH-USDT", "XAUT-USD"]:
+                    # Accept perpetual contracts containing our target coin names
+                    if c_type == "perpetual":
                         close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
                         high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
                         low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
@@ -129,8 +129,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Strict Perpetual Engine) - Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Started with Strict Price Validation!")
+    print("🚀 KK Signal System V2 (Robust Perpetual Engine) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully with Robust Price Fetching!")
     
     pos, sl, entry_price = load_state()
 

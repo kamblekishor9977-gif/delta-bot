@@ -194,4 +194,36 @@ def run_kk_signal_system():
                                 f"📍 <b>Entry Price:</b> <code>{entry}</code>\n"
                                 f"🛑 <b>Stop Loss (High):</b> <code>{sl[active_sym]}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
+                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1}</code>\n"
+                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2}</code>\n"
+                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3}</code>\n"
+                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4}</code>\n"
+                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
+                            )
+                            send_telegram_message(msg)
+                    
+                    elif current_pos == 1 and current_sl is not None and c_low <= current_sl:
+                        send_telegram_message(f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{c_close}</code>")
+                        pos[active_sym], sl[active_sym], entry_price[active_sym] = 0, None, None
+                        save_state(pos, sl, entry_price)
+
+                    elif current_pos == -1 and current_sl is not None and c_high >= current_sl:
+                        send_telegram_message(f"❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol: {active_sym}\nPrice: <code>{c_close}</code>")
+                        pos[active_sym], sl[active_sym], entry_price[active_sym] = 0, None, None
+                        save_state(pos, sl, entry_price)
+
+                    status = "LONG" if pos[active_sym] == 1 else ("SHORT" if pos[active_sym] == -1 else "NEUTRAL")
+                    print(f"[1-Min Scan] Symbol: {active_sym} | Price: {c_close} | Status: {status}", flush=True)
+            else:
+                print("⚠️ Waiting for live prices...", flush=True)
+
+            print("----------------------------------------", flush=True)
+            time.sleep(60 - (time.time() % 60))
+        except Exception as e:
+            print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
+            time.sleep(10)
+
+if __name__ == "__main__":
+    threading.Thread(target=run_web_server, daemon=True).start()
+    run_kk_signal_system()
                             

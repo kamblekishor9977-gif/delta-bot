@@ -1,5 +1,6 @@
 import os
 import time
+import json
 import requests
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -23,6 +24,25 @@ BASE_URL = "https://api.delta.exchange"
 # Telegram Bot Credentials
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID = "752964344"
+
+STATE_FILE = "trade_state.json"
+
+def load_state():
+    if os.path.exists(STATE_FILE):
+        try:
+            with open(STATE_FILE, "r") as f:
+                data = json.load(f)
+                return data.get("pos", {"BTC-USDT": 0, "ETH-USDT": 0}), data.get("sl", {"BTC-USDT": None, "ETH-USDT": None})
+        except:
+            pass
+    return {"BTC-USDT": 0, "ETH-USDT": 0}, {"BTC-USDT": None, "ETH-USDT": None}
+
+def save_state(pos, sl):
+    try:
+        with open(STATE_FILE, "w") as f:
+            json.dump({"pos": pos, "sl": sl}, f)
+    except Exception as e:
+        print(f"⚠️ State Save Error: {e}", flush=True)
 
 def send_telegram_message(message):
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -55,7 +75,6 @@ def fetch_market_prices():
                     c_type = ticker.get("contract_type", "")
                     price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
                     
-                    # Strictly filter for Perpetual contracts only (ignoring options & binaries)
                     if c_type == "perpetual" or sym in ["BTCUSDT", "ETHUSDT", "BTC-USDT", "ETH-USDT"]:
                         if price:
                             p_val = float(price)
@@ -86,8 +105,7 @@ def run_kk_signal_system():
     print("🚀 KK Signal System V2 (BTC & ETH Perpetuals) - Live Engine Active!", flush=True)
     send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Perpetuals Engine Started!")
     
-    pos = {"BTC-USDT": 0, "ETH-USDT": 0}
-    sl = {"BTC-USDT": None, "ETH-USDT": None}
+    pos, sl = load_state()
 
     while True:
         try:
@@ -128,6 +146,8 @@ def run_kk_signal_system():
                             t4 = round(entry + (4 * risk), 2)
                             t5 = round(entry + (5 * risk), 2)
 
+                            save_state(pos, sl)
+
                             msg = (
                                 f"🟢 <b>BUY SIGNAL GENERATED!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
@@ -157,6 +177,8 @@ def run_kk_signal_system():
                             t4 = round(entry - (4 * risk), 2)
                             t5 = round(entry - (5 * risk), 2)
 
+                            save_state(pos, sl)
+
                             msg = (
                                 f"🔴 <b>SELL SIGNAL GENERATED!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
@@ -179,12 +201,14 @@ def run_kk_signal_system():
                         print(f"SL Hit for {active_sym} at Price: {live_price}", flush=True)
                         send_telegram_message(msg)
                         pos[active_sym], sl[active_sym] = 0, None
+                        save_state(pos, sl)
 
                     elif current_pos == -1 and live_price >= current_sl:
                         msg = f"❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
                         print(f"SL Hit for {active_sym} at Price: {live_price}", flush=True)
                         send_telegram_message(msg)
                         pos[active_sym], sl[active_sym] = 0, None
+                        save_state(pos, sl)
 
                     status = "LONG" if pos[active_sym] == 1 else ("SHORT" if pos[active_sym] == -1 else "NEUTRAL")
                     print(f"[1-Min Scan] Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)

@@ -67,24 +67,27 @@ def fetch_market_data():
             ticker_url = f"{BASE_URL}/v2/tickers/{api_sym}"
             t_res = requests.get(ticker_url, headers=headers, timeout=10)
             if t_res.status_code == 200:
-                t_data = t_res.json().get("result", {})
-                close_price = t_data.get("close") or t_data.get("mark_price") or t_data.get("ltp") or t_data.get("spot_price")
-                high_price = t_data.get("high_24h") or t_data.get("mark_high_24h") or close_price
-                low_price = t_data.get("low_24h") or t_data.get("mark_low_24h") or close_price
-                open_price = t_data.get("open_24h") or close_price
+                json_resp = t_res.json()
+                if json_resp and isinstance(json_resp, dict):
+                    t_data = json_resp.get("result") or {}
+                    if isinstance(t_data, dict):
+                        close_price = t_data.get("close") or t_data.get("mark_price") or t_data.get("ltp") or t_data.get("spot_price")
+                        high_price = t_data.get("high_24h") or t_data.get("mark_high_24h") or close_price
+                        low_price = t_data.get("low_24h") or t_data.get("mark_low_24h") or close_price
+                        open_price = t_data.get("open_24h") or close_price
 
-                if close_price:
-                    c_val = float(close_price)
-                    h_val = float(high_price) if high_price else c_val
-                    l_val = float(low_price) if low_price else c_val
-                    o_val = float(open_price) if open_price else c_val
+                        if close_price:
+                            c_val = float(close_price)
+                            h_val = float(high_price) if high_price else c_val
+                            l_val = float(low_price) if low_price else c_val
+                            o_val = float(open_price) if open_price else c_val
 
-                    market_data[internal_sym] = {
-                        "close": c_val,
-                        "high": h_val,
-                        "low": l_val,
-                        "open": o_val
-                    }
+                            market_data[internal_sym] = {
+                                "close": c_val,
+                                "high": h_val,
+                                "low": l_val,
+                                "open": o_val
+                            }
         except Exception as e:
             print(f"⚠️ Error fetching {api_sym}: {e}", flush=True)
     return market_data
@@ -113,7 +116,7 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Final Engine) - Active!", flush=True)
+    print("🚀 KK Signal System V2 (Safe Engine) - Active!", flush=True)
     send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully!")
     
     pos, sl, entry_price = load_state()
@@ -226,4 +229,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                            
+    

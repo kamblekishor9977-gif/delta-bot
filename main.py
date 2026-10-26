@@ -51,16 +51,15 @@ def fetch_market_prices():
             data = res.json()
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
-                    # Check both 'symbol' and 'contract_symbol' to ensure it never misses
                     sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
-                    price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
+                    price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
                     
                     if price:
                         p_val = float(price)
-                        # Flexible matching for BTC and ETH
-                        if "BTC" in sym and "USDT" in sym and p_val > 10000:
+                        # Strictly match exact perpetual contracts
+                        if sym == "BTC-USDT":
                             prices["BTC-USDT"] = p_val
-                        elif "ETH" in sym and "USDT" in sym and p_val > 500:
+                        elif sym == "ETH-USDT":
                             prices["ETH-USDT"] = p_val
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
@@ -78,12 +77,12 @@ def calculate_pivots(high_d, low_d, close_d):
 
     return {
         "supports": [s1_fib, s1_std, p_std],
-        "resistances": [r1_fib, r1_std, p_std]
+        "resistances": [r1_fib, r2_fib if 'r2_fib' in locals() else r1_std, p_std]
     }
 
 def run_kk_signal_system():
     print("🚀 KK Signal System V2 (BTC & ETH) - Live Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Live Engine Started!")
+    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Live Engine Started with Strict Perpetual Prices!")
     
     pos = {"BTC-USDT": 0, "ETH-USDT": 0}
     sl = {"BTC-USDT": None, "ETH-USDT": None}
@@ -142,6 +141,7 @@ def run_kk_signal_system():
                                 f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
                             )
                             print(f"BUY Signal generated for {active_sym} at Price: {entry}", flush=True)
+code = """
                             send_telegram_message(msg)
 
                         elif raw_sell:

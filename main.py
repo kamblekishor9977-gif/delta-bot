@@ -75,9 +75,9 @@ def fetch_market_data():
                     sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
                     c_type = ticker.get("contract_type", "")
                     
-                    # Strictly filter for Perpetual contracts only
-                    if c_type == "perpetual":
-                        close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp")
+                    # Accept perpetual contracts for BTC, ETH, and XAUT/Gold directly
+                    if c_type == "perpetual" or sym in ["BTCUSDT", "ETHUSDT", "XAUTUSD", "BTC-USDT", "ETH-USDT", "XAUT-USD"]:
+                        close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
                         high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
                         low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
                         open_price = ticker.get("open_24h") or close_price
@@ -95,12 +95,11 @@ def fetch_market_data():
                                 "open": o_val
                             }
 
-                            # Ensure accurate real-market price ranges
-                            if ("BTC" in sym) and c_val > 50000:
+                            if "BTC" in sym:
                                 market_data["BTC-USDT"] = candle_info
-                            elif ("ETH" in sym) and c_val > 1000:
+                            elif "ETH" in sym:
                                 market_data["ETH-USDT"] = candle_info
-                            elif ("XAUT" in sym or "XAU" in sym) and c_val > 2000:
+                            elif "XAUT" in sym or "XAU" in sym:
                                 market_data["XAUTUSD"] = candle_info
     except Exception as e:
         print(f"⚠️ Live Fetch Exception: {e}", flush=True)
@@ -130,8 +129,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Exact Live Perpetuals) - Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started with Real Perpetual Prices!")
+    print("🚀 KK Signal System V2 (Multi-Coin Engine) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started Successfully!")
     
     pos, sl, entry_price = load_state()
 
@@ -259,4 +258,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-    
+                    

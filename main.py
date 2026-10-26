@@ -75,7 +75,7 @@ def fetch_market_data():
                     sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
                     c_type = ticker.get("contract_type", "")
                     
-                    if c_type == "perpetual" or sym in ["BTCUSDT", "ETHUSDT", "BTC-USDT", "ETH-USDT", "XAUTUSD"]:
+                    if c_type == "perpetual" or any(c in sym for c in ["BTC", "ETH", "XAUT", "XAU"]):
                         close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp")
                         high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
                         low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
@@ -98,14 +98,13 @@ def fetch_market_data():
                                 market_data["BTC-USDT"] = candle_info
                             elif ("ETH" in sym) and c_val > 500:
                                 market_data["ETH-USDT"] = candle_info
-                            elif ("XAUT" in sym) and c_val > 1000:
+                            elif ("XAUT" in sym or "XAU" in sym) and c_val > 1000:
                                 market_data["XAUTUSD"] = candle_info
     except Exception as e:
         print(f"⚠️ Live Fetch Exception: {e}", flush=True)
     return market_data
 
 def calculate_pivots(high_d, low_d, close_d):
-    # Standard Pivots
     p_std  = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
@@ -114,7 +113,6 @@ def calculate_pivots(high_d, low_d, close_d):
     r3_std = high_d + 2 * (p_std - low_d)
     s3_std = high_d - 2 * (high_d - low_d)
 
-    # Fibonacci Pivots
     rng = high_d - low_d
     p_fib  = p_std
     r1_fib = p_fib + (rng * 0.382)
@@ -126,15 +124,12 @@ def calculate_pivots(high_d, low_d, close_d):
 
     return {
         "supports": [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std],
-        "resistances": [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std],
-        "p_std": p_std,
-        "high": high_d,
-        "low": low_d
+        "resistances": [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Exact PineScript Logic) - Live Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started with PineScript Indicator Logic!")
+    print("🚀 KK Signal System V2 (BTC, ETH, XAUT Independent Engine) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started for BTC, ETH & XAUT!")
     
     pos, sl, entry_price = load_state()
 
@@ -154,7 +149,6 @@ def run_kk_signal_system():
 
                     pivots = calculate_pivots(c_high, c_low, c_close)
 
-                    # Check for Crossover on Supports or Crossunder on Resistances
                     crossover_support = any(c_close >= s for s in pivots["supports"])
                     crossunder_resist = any(c_close <= r for r in pivots["resistances"])
 
@@ -165,12 +159,11 @@ def run_kk_signal_system():
                     current_sl  = sl.get(active_sym, None)
                     current_entry = entry_price.get(active_sym, None)
 
-                    # Position Tracking & Signal Generation
                     if current_pos == 0:
                         if raw_buy:
                             pos[active_sym] = 1
-                            sl[active_sym] = round(c_low, 2)       # SL set to Candle Low
-                            entry_price[active_sym] = round(c_close, 2) # Entry set to Candle Close
+                            sl[active_sym] = round(c_low, 2)
+                            entry_price[active_sym] = round(c_close, 2)
                             
                             entry = entry_price[active_sym]
                             risk = abs(entry - sl[active_sym])
@@ -202,8 +195,8 @@ def run_kk_signal_system():
 
                         elif raw_sell:
                             pos[active_sym] = -1
-                            sl[active_sym] = round(c_high, 2)      # SL set to Candle High
-                            entry_price[active_sym] = round(c_close, 2) # Entry set to Candle Close
+                            sl[active_sym] = round(c_high, 2)
+                            entry_price[active_sym] = round(c_close, 2)
                             
                             entry = entry_price[active_sym]
                             risk = abs(entry - sl[active_sym])
@@ -233,7 +226,6 @@ def run_kk_signal_system():
                             print(f"SELL Signal generated for {active_sym} at Price: {entry}", flush=True)
                             send_telegram_message(msg)
                     
-                    # Stop Loss Tracking Logic
                     elif current_pos == 1 and current_sl is not None and c_low <= current_sl:
                         msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{c_close}</code>"
                         print(f"SL Hit for {active_sym} at Price: {c_close}", flush=True)
@@ -265,4 +257,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-                        
+    

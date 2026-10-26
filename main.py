@@ -56,10 +56,9 @@ def fetch_market_prices():
                     
                     if price:
                         p_val = float(price)
-                        # Strictly match exact perpetual contracts
-                        if sym == "BTC-USDT":
+                        if sym == "BTC-USDT" and p_val > 10000:
                             prices["BTC-USDT"] = p_val
-                        elif sym == "ETH-USDT":
+                        elif sym == "ETH-USDT" and p_val > 500:
                             prices["ETH-USDT"] = p_val
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
@@ -77,12 +76,12 @@ def calculate_pivots(high_d, low_d, close_d):
 
     return {
         "supports": [s1_fib, s1_std, p_std],
-        "resistances": [r1_fib, r2_fib if 'r2_fib' in locals() else r1_std, p_std]
+        "resistances": [r1_fib, r1_std, p_std]
     }
 
 def run_kk_signal_system():
     print("🚀 KK Signal System V2 (BTC & ETH) - Live Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Live Engine Started with Strict Perpetual Prices!")
+    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Live Engine Started!")
     
     pos = {"BTC-USDT": 0, "ETH-USDT": 0}
     sl = {"BTC-USDT": None, "ETH-USDT": None}
@@ -141,7 +140,6 @@ def run_kk_signal_system():
                                 f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
                             )
                             print(f"BUY Signal generated for {active_sym} at Price: {entry}", flush=True)
-code = """
                             send_telegram_message(msg)
 
                         elif raw_sell:

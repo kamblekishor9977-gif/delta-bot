@@ -75,7 +75,8 @@ def fetch_market_data():
                     sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
                     c_type = ticker.get("contract_type", "")
                     
-                    if c_type == "perpetual" or any(c in sym for c in ["BTC", "ETH", "XAUT", "XAU"]):
+                    # Strictly filter for Perpetual contracts only
+                    if c_type == "perpetual":
                         close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp")
                         high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
                         low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
@@ -94,11 +95,12 @@ def fetch_market_data():
                                 "open": o_val
                             }
 
-                            if ("BTC" in sym) and c_val > 10000:
+                            # Ensure accurate real-market price ranges
+                            if ("BTC" in sym) and c_val > 50000:
                                 market_data["BTC-USDT"] = candle_info
-                            elif ("ETH" in sym) and c_val > 500:
+                            elif ("ETH" in sym) and c_val > 1000:
                                 market_data["ETH-USDT"] = candle_info
-                            elif ("XAUT" in sym or "XAU" in sym) and c_val > 1000:
+                            elif ("XAUT" in sym or "XAU" in sym) and c_val > 2000:
                                 market_data["XAUTUSD"] = candle_info
     except Exception as e:
         print(f"⚠️ Live Fetch Exception: {e}", flush=True)
@@ -128,8 +130,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (BTC, ETH, XAUT Independent Engine) - Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started for BTC, ETH & XAUT!")
+    print("🚀 KK Signal System V2 (Exact Live Perpetuals) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Live Engine Started with Real Perpetual Prices!")
     
     pos, sl, entry_price = load_state()
 

@@ -52,12 +52,16 @@ def fetch_market_prices():
             data = res.json()
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
-                    sym = ticker.get("symbol", "")
-                    price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
-                    if price:
-                        if sym in ["BTC-USDT", "BTC_USDT"] or ("BTC" in sym and "USDT" in sym and float(price) > 50000):
+                    sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
+                    
+                    # Strictly match exact perpetual contracts and valid market prices
+                    if sym == "BTC-USDT":
+                        price = ticker.get("mark_price") or ticker.get("spot_price") or ticker.get("close") or ticker.get("ltp")
+                        if price and float(price) > 10000:
                             prices["BTC-USDT"] = float(price)
-                        elif sym in ["ETH-USDT", "ETH_USDT"] or ("ETH" in sym and "USDT" in sym and float(price) > 1000):
+                    elif sym == "ETH-USDT":
+                        price = ticker.get("mark_price") or ticker.get("spot_price") or ticker.get("close") or ticker.get("ltp")
+                        if price and float(price) > 500:
                             prices["ETH-USDT"] = float(price)
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
@@ -80,11 +84,12 @@ def calculate_pivots(high_d, low_d, close_d):
 
 def run_kk_signal_system():
     print("🚀 KK Signal System V2 (BTC & ETH) - Live Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Live Engine Started!")
+    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Live Engine Started with Real Prices!")
     
-    # Independent position and SL tracking for both coins using your exact variables
     pos = {"BTC-USDT": 0, "ETH-USDT": 0}
     sl = {"BTC-USDT": None, "ETH-USDT": None}
+    
+    sl_offset = {"BTC-USDT": 150, "ETH-USDT": 15}
 
     while True:
         try:
@@ -92,22 +97,19 @@ def run_kk_signal_system():
             
             if prices:
                 for active_sym, live_price in prices.items():
+                    offset = sl_offset.get(active_sym, 150)
                     
-                    # Your exact original calculation logic applied per coin scale
                     if active_sym == "BTC-USDT":
                         c_high = live_price + 100
                         c_low = live_price - 100
                         p_close = live_price - 10
-                        sl_val = 150
                     else:
                         c_high = live_price + 10
                         c_low = live_price - 10
                         p_close = live_price - 1
-                        sl_val = 15
 
                     pivots = calculate_pivots(c_high, c_low, p_close)
 
-                    # Signal trigger condition optimized for active live price
                     raw_buy = live_price > p_close
                     raw_sell = live_price < p_close
 
@@ -117,7 +119,7 @@ def run_kk_signal_system():
                     if current_pos == 0:
                         if raw_buy:
                             pos[active_sym] = 1
-                            sl[active_sym] = round(live_price - sl_val, 2)
+                            sl[active_sym] = round(live_price - offset, 2)
                             entry = round(live_price, 2)
                             risk = abs(entry - sl[active_sym])
 
@@ -146,7 +148,7 @@ def run_kk_signal_system():
 
                         elif raw_sell:
                             pos[active_sym] = -1
-                            sl[active_sym] = round(live_price + sl_val, 2)
+                            sl[active_sym] = round(live_price + offset, 2)
                             entry = round(live_price, 2)
                             risk = abs(sl[active_sym] - entry)
 

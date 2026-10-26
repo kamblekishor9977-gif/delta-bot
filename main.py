@@ -70,19 +70,21 @@ def fetch_market_data():
         res = requests.get(url, headers=headers, timeout=10)
         if res.status_code == 200:
             data = res.json()
-            if data.get("success") and data.get("result"):
-                for ticker in data["result"]:
-                    sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
-                    c_type = ticker.get("contract_type", "")
-                    
-                    # Accept perpetual contracts containing our target coin names
-                    if c_type == "perpetual":
-                        close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
-                        high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
-                        low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
-                        open_price = ticker.get("open_24h") or close_price
+            results = data.get("result", [])
+            if not results and isinstance(data, list):
+                results = data
+                
+            for ticker in results:
+                sym = str(ticker.get("symbol") or ticker.get("contract_symbol") or "").upper()
+                
+                if any(k in sym for k in ["BTC", "ETH", "XAUT", "XAU"]):
+                    close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
+                    high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
+                    low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
+                    open_price = ticker.get("open_24h") or close_price
 
-                        if close_price:
+                    if close_price is not None:
+                        try:
                             c_val = float(close_price)
                             h_val = float(high_price) if high_price else c_val
                             l_val = float(low_price) if low_price else c_val
@@ -95,12 +97,14 @@ def fetch_market_data():
                                 "open": o_val
                             }
 
-                            if "BTC" in sym and c_val > 10000:
+                            if "BTC" in sym and c_val > 1000:
                                 market_data["BTC-USDT"] = candle_info
-                            elif "ETH" in sym and c_val > 500:
+                            elif "ETH" in sym and c_val > 100:
                                 market_data["ETH-USDT"] = candle_info
-                            elif ("XAUT" in sym or "XAU" in sym) and c_val > 1000:
+                            elif any(g in sym for g in ["XAUT", "XAU", "GOLD"]) and c_val > 100:
                                 market_data["XAUTUSD"] = candle_info
+                        except Exception as ex:
+                            pass
     except Exception as e:
         print(f"⚠️ Live Fetch Exception: {e}", flush=True)
     return market_data
@@ -129,8 +133,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Robust Perpetual Engine) - Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully with Robust Price Fetching!")
+    print("🚀 KK Signal System V2 (Ultra-Robust Engine) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully with Robust Data Fetcher!")
     
     pos, sl, entry_price = load_state()
 

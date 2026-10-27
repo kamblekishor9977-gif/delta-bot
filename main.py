@@ -9,7 +9,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V2 (Direct Tickers Engine) is Active & Running!")
+        self.wfile.write(b"KK Signal System V2 (Combined Engine) is Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -54,43 +54,45 @@ def send_telegram_message(message):
             time.sleep(2)
 
 def fetch_market_data():
-    market_data = {}
+    timestamp = int(time.time())
+    url = f"{BASE_URL}/v2/tickers?t={timestamp}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Cache-Control": "no-cache"}
+    market_data = {}
     try:
-        url = f"{BASE_URL}/v2/tickers"
         res = requests.get(url, headers=headers, timeout=10)
         if res.status_code == 200:
             data = res.json()
-            results = data.get("result", [])
-            if not results and isinstance(data, list):
-                results = data
+            if data.get("success") and data.get("result"):
+                for ticker in data["result"]:
+                    sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
+                    c_type = ticker.get("contract_type", "")
+                    close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
+                    high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
+                    low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
+                    open_price = ticker.get("open_24h") or close_price
+                    
+                    if c_type == "perpetual" or sym in ["BTCUSDT", "ETHUSDT", "XAUTUSD", "BTC-USDT", "ETH-USDT", "XAUT-USD"]:
+                        if close_price:
+                            c_val = float(close_price)
+                            h_val = float(high_price) if high_price else c_val
+                            l_val = float(low_price) if low_price else c_val
+                            o_val = float(open_price) if open_price else c_val
 
-            for ticker in results:
-                sym = str(ticker.get("symbol") or ticker.get("contract_symbol") or "").upper()
-                close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
-                high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
-                low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
-                open_price = ticker.get("open_24h") or close_price
+                            candle_info = {
+                                "close": c_val,
+                                "high": h_val,
+                                "low": l_val,
+                                "open": o_val
+                            }
 
-                if close_price is not None:
-                    try:
-                        c_val = float(close_price)
-                        h_val = float(high_price) if high_price else c_val
-                        l_val = float(low_price) if low_price else c_val
-                        o_val = float(open_price) if open_price else c_val
-
-                        candle_info = {"close": c_val, "high": h_val, "low": l_val, "open": o_val}
-
-                        if sym in ["BTCUSD", "BTC-USDT"] and c_val > 10000:
-                            market_data["BTC-USDT"] = candle_info
-                        elif sym in ["ETHUSD", "ETH-USDT"] and c_val > 500:
-                            market_data["ETH-USDT"] = candle_info
-                        elif sym in ["XAUTUSD", "XAUT-USD", "XAUUSD"] and c_val > 1000:
-                            market_data["XAUTUSD"] = candle_info
-                    except:
-                        pass
+                            if ("BTC" in sym) and c_val > 10000:
+                                market_data["BTC-USDT"] = candle_info
+                            elif ("ETH" in sym) and c_val > 500:
+                                market_data["ETH-USDT"] = candle_info
+                            elif ("XAUT" in sym or "XAU" in sym) and c_val > 1000:
+                                market_data["XAUTUSD"] = candle_info
     except Exception as e:
-        print(f"⚠️ Live Fetch Exception: {e}", flush=True)
+        print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
     return market_data
 
 def calculate_pivots(high_d, low_d, close_d):
@@ -117,8 +119,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (Tickers Engine) - Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully!")
+    print("🚀 KK Signal System V2 (Combined Engine) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully with Combined Logic!")
     
     pos, sl, entry_price = load_state()
 
@@ -136,6 +138,7 @@ def run_kk_signal_system():
                     is_red   = c_close < c_open
 
                     pivots = calculate_pivots(c_high, c_low, c_close)
+                    
                     crossover_support = any(c_close >= s for s in pivots["supports"])
                     crossunder_resist = any(c_close <= r for r in pivots["resistances"])
 

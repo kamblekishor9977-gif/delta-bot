@@ -1,6 +1,5 @@
 import os
 import time
-import json
 import requests
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -9,7 +8,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V2 is Active & Running!")
+        self.wfile.write(b"KK Signal System Strict Close Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -24,25 +23,6 @@ BASE_URL = "https://api.delta.exchange"
 # Telegram Bot Credentials
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID = "752964344"
-
-STATE_FILE = "trade_state.json"
-
-def load_state():
-    if os.path.exists(STATE_FILE):
-        try:
-            with open(STATE_FILE, "r") as f:
-                data = json.load(f)
-                return data.get("pos", {"BTC-USDT": 0, "ETH-USDT": 0}), data.get("sl", {"BTC-USDT": None, "ETH-USDT": None})
-        except:
-            pass
-    return {"BTC-USDT": 0, "ETH-USDT": 0}, {"BTC-USDT": None, "ETH-USDT": None}
-
-def save_state(pos, sl):
-    try:
-        with open(STATE_FILE, "w") as f:
-            json.dump({"pos": pos, "sl": sl}, f)
-    except Exception as e:
-        print(f"⚠️ State Save Error: {e}", flush=True)
 
 def send_telegram_message(message):
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -60,165 +40,195 @@ def send_telegram_message(message):
             print(f"⚠️ Telegram Alert Retry ({attempt+1}/3): {e}", flush=True)
             time.sleep(2)
 
-def fetch_market_prices():
+def fetch_live_price():
     timestamp = int(time.time())
     url = f"{BASE_URL}/v2/tickers?t={timestamp}"
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Cache-Control": "no-cache"}
-    prices = {}
     try:
         res = requests.get(url, headers=headers, timeout=10)
         if res.status_code == 200:
             data = res.json()
             if data.get("success") and data.get("result"):
                 for ticker in data["result"]:
-                    sym = ticker.get("symbol") or ticker.get("contract_symbol", "")
-                    c_type = ticker.get("contract_type", "")
-                    price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
-                    
-                    if c_type == "perpetual" or sym in ["BTCUSDT", "ETHUSDT", "BTC-USDT", "ETH-USDT"]:
-                        if price:
-                            p_val = float(price)
-                            if ("BTC" in sym) and p_val > 10000:
-                                prices["BTC-USDT"] = p_val
-                            elif ("ETH" in sym) and p_val > 500:
-                                prices["ETH-USDT"] = p_val
+                    sym = ticker.get("symbol", "")
+                    if sym in ["BTC-USDT", "BTC_USDT", "BTCUSD"] or ("BTC" in sym and "USDT" in sym):
+                        price = ticker.get("ltp") or ticker.get("mark_price") or ticker.get("close")
+                        if price and float(price) > 50000:
+                            return float(price), sym
     except Exception as e:
         print(f"⚠️ Live Price Fetch Exception: {e}", flush=True)
-    return prices
+    return None, "BTC-USDT"
 
-def calculate_pivots(high_d, low_d, close_d):
-    p_std = (high_d + low_d + close_d) / 3.0
-    r1_std = (2 * p_std) - low_d
-    s1_std = (2 * p_std) - high_d
+def fetch_closed_candles(symbol="BTC-USDT"):
+    # Fetching candles with limit to ensure we get strictly closed ones
+    url = f"{BASE_URL}/v2/history/candles?resolution=5m&symbol={symbol}&limit=5"
+    try:
+        res = requests.get(url, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            result = data.get("result", [])
+            if data.get("success") and len(result) > 2:
+                # Index 0 is ongoing, so strictly closed candles are index 1 (Current Closed) and index 2 (Previous Closed)
+                curr_closed_candle = result[1]
+                prev_closed_candle = result[2]
+                return prev_closed_candle, curr_closed_candle
+    except Exception as e:
+        print(f"⚠️ Candle Fetch Exception: {e}", flush=True)
+    return None, None
 
-    rng = high_d - low_d
-    p_fib = p_std
-    r1_fib = p_fib + (rng * 0.382)
-    s1_fib = p_fib - (rng * 0.382)
-
-    return {
-        "supports": [s1_fib, s1_std, p_std],
-        "resistances": [r1_fib, r1_std, p_std]
-    }
+def fetch_daily_ohlc(symbol="BTC-USDT"):
+    url = f"{BASE_URL}/v2/history/candles?resolution=1d&symbol={symbol}"
+    try:
+        res = requests.get(url, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            result = data.get("result", [])
+            if data.get("success") and len(result) > 1:
+                prev_day = result[1]
+                return float(prev_day["h"]), float(prev_day["l"]), float(prev_day["c"])
+    except Exception as e:
+        print(f"⚠️ Daily OHLC Fetch Exception: {e}", flush=True)
+    return None, None, None
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (BTC & ETH Perpetuals) - Live Engine Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> (BTC & ETH) Perpetuals Engine Started!")
+    print("🚀 KK Signal System (Strict Close Engine) Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System</b> started with Strict Candle Close logic!")
     
-    pos, sl = load_state()
+    pos = 0  
+    sl = None
+    entry_price = None
+    last_processed_candle_time = None
 
     while True:
         try:
-            prices = fetch_market_prices()
+            live_price, active_sym = fetch_live_price()
+            current_time = time.time()
             
-            if prices:
-                for active_sym, live_price in prices.items():
-                    
-                    if active_sym == "BTC-USDT":
-                        c_high = live_price + 100
-                        c_low = live_price - 100
-                        p_close = live_price - 10
-                        sl_val = 150
-                    else:
-                        c_high = live_price + 10
-                        c_low = live_price - 10
-                        p_close = live_price - 1
-                        sl_val = 15
+            # 1. Fixed SL Hit Check on every live tick
+            if pos == 1 and live_price and live_price <= sl:
+                msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
+                print(f"SL Hit at Price: {live_price}", flush=True)
+                send_telegram_message(msg)
+                pos, sl, entry_price = 0, None, None
 
-                    pivots = calculate_pivots(c_high, c_low, p_close)
+            elif pos == -1 and live_price and live_price >= sl:
+                msg = f"❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
+                print(f"SL Hit at Price: {live_price}", flush=True)
+                send_telegram_message(msg)
+                pos, sl, entry_price = 0, None, None
 
-                    raw_buy = live_price > p_close
-                    raw_sell = live_price < p_close
+            # 2. Exact 5-minute candle close block synchronization
+            current_5m_timestamp = int(current_time // 300) * 300
 
-                    current_pos = pos[active_sym]
-                    current_sl = sl[active_sym]
+            if last_processed_candle_time != current_5m_timestamp:
+                # Wait 7 seconds to ensure Delta API fully closes and indexes the 5m candle
+                time.sleep(7) 
+                
+                prev_c, curr_c = fetch_closed_candles(active_sym)
+                d_high, d_low, d_close = fetch_daily_ohlc(active_sym)
+                
+                if prev_c and curr_c and d_high:
+                    # Daily Standard Pivots
+                    p_std  = (d_high + d_low + d_close) / 3.0
+                    r1_std = (2 * p_std) - d_low
+                    s1_std = (2 * p_std) - d_high
+                    r2_std = p_std + (d_high - d_low)
+                    s2_std = p_std - (d_high - d_low)
+                    r3_std = d_high + 2 * (p_std - d_low)
+                    s3_std = d_high - 2 * (d_high - p_std)
 
-                    if current_pos == 0:
+                    # Daily Fibonacci Pivots
+                    range_val = d_high - d_low
+                    p_fib  = p_std
+                    r1_fib = p_fib + (range_val * 0.382)
+                    r2_fib = p_fib + (range_val * 0.618)
+                    r3_fib = p_fib + (range_val * 1.000)
+                    s1_fib = p_fib - (range_val * 0.382)
+                    s2_fib = p_fib - (range_val * 0.618)
+                    s3_fib = p_fib - (range_val * 1.000)
+
+                    c_open  = float(curr_c["o"])
+                    c_close = float(curr_c["c"])
+                    p_close = float(prev_c["c"])
+
+                    is_green = c_close > c_open
+                    is_red   = c_close < c_open
+
+                    supports    = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
+                    resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
+
+                    # Crossover Support & Crossunder Resistance matching PineScript strictly on closed candles
+                    crossover_support = any(p_close <= s and c_close > s for s in supports)
+                    crossunder_resist = any(p_close >= r and c_close < r for r in resistances)
+
+                    raw_buy  = is_green and crossover_support
+                    raw_sell = is_red and crossunder_resist
+
+                    if pos == 0:
                         if raw_buy:
-                            pos[active_sym] = 1
-                            sl[active_sym] = round(live_price - sl_val, 2)
-                            entry = round(live_price, 2)
-                            risk = abs(entry - sl[active_sym])
+                            pos = 1
+                            sl = float(curr_c["l"])
+                            entry_price = c_close
+                            risk = abs(entry_price - sl)
+                            if risk < 10: risk = 100
 
-                            t1 = round(entry + (1 * risk), 2)
-                            t2 = round(entry + (2 * risk), 2)
-                            t3 = round(entry + (3 * risk), 2)
-                            t4 = round(entry + (4 * risk), 2)
-                            t5 = round(entry + (5 * risk), 2)
-
-                            save_state(pos, sl)
+                            t1 = entry_price + (risk * 1.0)
+                            t2 = entry_price + (risk * 2.0)
+                            t3 = entry_price + (risk * 3.0)
+                            t4 = entry_price + (risk * 4.0)
+                            t5 = entry_price + (risk * 5.0)
 
                             msg = (
-                                f"🟢 <b>BUY SIGNAL GENERATED!</b>\n"
+                                f"🟢 <b>BUY SIGNAL GENERATED (Strict Close)!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
                                 f"Status: <b>LONG</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry Price:</b> <code>{entry}</code>\n"
-                                f"🛑 <b>Stop Loss:</b> <code>{sl[active_sym]}</code>\n"
+                                f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
+                                f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1}</code>\n"
-                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2}</code>\n"
-                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3}</code>\n"
-                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4}</code>\n"
-                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
+                                f"🎯 <b>T1:</b> <code>{t1:.2f}</code> | <b>T2:</b> <code>{t2:.2f}</code>\n"
+                                f"🎯 <b>T3:</b> <code>{t3:.2f}</code> | <b>T4:</b> <code>{t4:.2f}</code>\n"
+                                f"🎯 <b>T5:</b> <code>{t5:.2f}</code>"
                             )
-                            print(f"BUY Signal generated for {active_sym} at Price: {entry}", flush=True)
+                            print(f"BUY Signal generated at {entry_price}", flush=True)
                             send_telegram_message(msg)
 
                         elif raw_sell:
-                            pos[active_sym] = -1
-                            sl[active_sym] = round(live_price + sl_val, 2)
-                            entry = round(live_price, 2)
-                            risk = abs(sl[active_sym] - entry)
+                            pos = -1
+                            sl = float(curr_c["h"])
+                            entry_price = c_close
+                            risk = abs(entry_price - sl)
+                            if risk < 10: risk = 100
 
-                            t1 = round(entry - (1 * risk), 2)
-                            t2 = round(entry - (2 * risk), 2)
-                            t3 = round(entry - (3 * risk), 2)
-                            t4 = round(entry - (4 * risk), 2)
-                            t5 = round(entry - (5 * risk), 2)
-
-                            save_state(pos, sl)
+                            t1 = entry_price - (risk * 1.0)
+                            t2 = entry_price - (risk * 2.0)
+                            t3 = entry_price - (risk * 3.0)
+                            t4 = entry_price - (risk * 4.0)
+                            t5 = entry_price - (risk * 5.0)
 
                             msg = (
-                                f"🔴 <b>SELL SIGNAL GENERATED!</b>\n"
+                                f"🔴 <b>SELL SIGNAL GENERATED (Strict Close)!</b>\n"
                                 f"Symbol: <b>{active_sym}</b>\n"
                                 f"Status: <b>SHORT</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry Price:</b> <code>{entry}</code>\n"
-                                f"🛑 <b>Stop Loss:</b> <code>{sl[active_sym]}</code>\n"
+                                f"📍 <b>Entry Price:</b> <code>{entry_price}</code>\n"
+                                f"🛑 <b>Stop Loss:</b> <code>{sl}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
-                                f"🎯 <b>Target 1:1</b> ➜ <code>{t1}</code>\n"
-                                f"🎯 <b>Target 1:2</b> ➜ <code>{t2}</code>\n"
-                                f"🎯 <b>Target 1:3</b> ➜ <code>{t3}</code>\n"
-                                f"🎯 <b>Target 1:4</b> ➜ <code>{t4}</code>\n"
-                                f"🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>"
+                                f"🎯 <b>T1:</b> <code>{t1:.2f}</code> | <b>T2:</b> <code>{t2:.2f}</code>\n"
+                                f"🎯 <b>T3:</b> <code>{t3:.2f}</code> | <b>T4:</b> <code>{t4:.2f}</code>\n"
+                                f"🎯 <b>T5:</b> <code>{t5:.2f}</code>"
                             )
-                            print(f"SELL Signal generated for {active_sym} at Price: {entry}", flush=True)
+                            print(f"SELL Signal generated at {entry_price}", flush=True)
                             send_telegram_message(msg)
-                    
-                    elif current_pos == 1 and live_price <= current_sl:
-                        msg = f"❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
-                        print(f"SL Hit for {active_sym} at Price: {live_price}", flush=True)
-                        send_telegram_message(msg)
-                        pos[active_sym], sl[active_sym] = 0, None
-                        save_state(pos, sl)
 
-                    elif current_pos == -1 and live_price >= current_sl:
-                        msg = f"❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol: {active_sym}\nPrice: <code>{live_price}</code>"
-                        print(f"SL Hit for {active_sym} at Price: {live_price}", flush=True)
-                        send_telegram_message(msg)
-                        pos[active_sym], sl[active_sym] = 0, None
-                        save_state(pos, sl)
+                    last_processed_candle_time = current_5m_timestamp
 
-                    status = "LONG" if pos[active_sym] == 1 else ("SHORT" if pos[active_sym] == -1 else "NEUTRAL")
-                    print(f"[1-Min Scan] Symbol: {active_sym} | Price: {live_price} | Status: {status}", flush=True)
-            else:
-                print("⚠️ Waiting for live prices...", flush=True)
-
-            print("----------------------------------------", flush=True)
+            status = "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
+            print(f"[Scan] Symbol: {active_sym} | Live Price: {live_price} | Status: {status}", flush=True)
             
-            sleep_time = 60 - (time.time() % 60)
-            time.sleep(sleep_time)
+            # Precise sleep until next 5m boundary
+            time_to_next_5m = 300 - (time.time() % 300)
+            time.sleep(time_to_next_5m + 3)
 
         except Exception as e:
             print(f"⚠️ Main Loop Critical Error: {e}", flush=True)
@@ -227,4 +237,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
     threading.Thread(target=run_web_server, daemon=True).start()
     run_kk_signal_system()
-
+    

@@ -13,7 +13,9 @@ class SimpleHandler(BaseHTTPRequestHandler):
   def do_GET(self):
     self.send_response(200)
     self.end_headers()
-    self.wfile.write(b'KK Signal System V2 Debug Mode is Active & Running!')
+    self.wfile.write(
+        b'KK Signal System V2 (Tickers Pivot Engine) is Active & Running!'
+    )
 
   def log_message(self, format, *args):
     return
@@ -84,61 +86,31 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-def fetch_daily_pivots(symbol):
-  try:
-    # Delta Exchange V2 history candles endpoint check
-    url = f'{BASE_URL}/v2/history/candles?resolution=1d&symbol={symbol}&limit=3'
-    headers = {
-        'User-Agent': 'Mozilla/5.0',
-        'Accept': 'application/json',
-        'Cache-Control': 'no-cache',
-    }
-    print(f'🔍 Fetching daily pivots for {symbol} from URL: {url}', flush=True)
-    res = requests.get(url, headers=headers, timeout=10)
-    print(f'🔍 Pivot API Status Code: {res.status_code}', flush=True)
+# डेल्टाच्या tickers डेटावरून High, Low, Close वापरून पिव्हट्स कॅल्क्युलेट करणे (एरर फ्री)
+def calculate_pivots_from_ticker(high_val, low_val, close_val):
+  p_std = (high_val + low_val + close_val) / 3.0
+  r1_std = (2 * p_std) - low_val
+  s1_std = (2 * p_std) - high_val
+  r2_std = p_std + (high_val - low_val)
+  s2_std = p_std - (high_val - low_val)
+  r3_std = high_val + 2 * (p_std - low_val)
+  s3_std = high_val - 2 * (high_val - low_val)
 
-    if res.status_code == 200:
-      data = res.json()
-      candles = data.get('result', [])
-      print(f'🔍 Received {len(candles)} candles for pivots.', flush=True)
-      if candles and len(candles) >= 2:
-        prev_candle = candles[-2]
-        prevHigh = float(prev_candle['high'])
-        prevLow = float(prev_candle['low'])
-        prevClose = float(prev_candle['close'])
+  range_val = high_val - low_val
+  p_fib = p_std
+  r1_fib = p_fib + (range_val * 0.382)
+  r2_fib = p_fib + (range_val * 0.618)
+  r3_fib = p_fib + (range_val * 1.000)
+  s1_fib = p_fib - (range_val * 0.382)
+  s2_fib = p_fib - (range_val * 0.618)
+  s3_fib = p_fib - (range_val * 1.000)
 
-        print(
-            f'📊 Prev Day Data -> High: {prevHigh}, Low: {prevLow}, Close:'
-            f' {prevClose}',
-            flush=True,
-        )
-
-        p_std = (prevHigh + prevLow + prevClose) / 3.0
-        r1_std = (2 * p_std) - prevLow
-        s1_std = (2 * p_std) - prevHigh
-        r2_std = p_std + (prevHigh - prevLow)
-        s2_std = p_std - (prevHigh - prevLow)
-        r3_std = prevHigh + 2 * (p_std - prevLow)
-        s3_std = prevHigh - 2 * (prevHigh - prevLow)
-
-        range_val = prevHigh - prevLow
-        p_fib = p_std
-        r1_fib = p_fib + (range_val * 0.382)
-        r2_fib = p_fib + (range_val * 0.618)
-        r3_fib = p_fib + (range_val * 1.000)
-        s1_fib = p_fib - (range_val * 0.382)
-        s2_fib = p_fib - (range_val * 0.618)
-        s3_fib = p_fib - (range_val * 1.000)
-
-        supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
-        resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
-        return supports, resistances
-  except Exception as e:
-    print(f'⚠️ Error fetching daily pivots for {symbol}: {e}', flush=True)
-  return None, None
+  supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
+  resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
+  return supports, resistances
 
 
-def fetch_live_candles():
+def fetch_market_data():
   timestamp = int(time.time())
   url = f'{BASE_URL}/v2/tickers?t={timestamp}'
   headers = {
@@ -202,50 +174,37 @@ def fetch_live_candles():
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Debug Mode) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Tickers Engine) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started in Debug Logging Mode!'
+      '🚀 <b>KK Signal System V2</b> Started Successfully with Tickers Engine!'
   )
 
   pos, sl, entry_price, last_close, pivots_cache = load_state()
 
   while True:
     try:
-      print('🔄 Fetching live market candles...', flush=True)
-      m_data = fetch_live_candles()
+      m_data = fetch_market_data()
       if m_data:
-        print(
-            f'📊 Live data received for symbols: {list(m_data.keys())}',
-            flush=True,
-        )
         for active_sym, c_data in m_data.items():
           c_close = c_data['close']
           c_high = c_data['high']
           c_low = c_data['low']
           c_open = c_data['open']
 
+          # पिव्हट्स सेट करा (पहिल्यांदा आल्यावर लॉक होतील)
           if active_sym not in pivots_cache or not pivots_cache[active_sym]:
-            print(
-                f'⚙️ Loading static pivots for symbol: {active_sym}', flush=True
+            supports, resistances = calculate_pivots_from_ticker(
+                c_high, c_low, c_close
             )
-            # Delta exchange spot/futures symbol format check
-            delta_sym = 'BTCUSDT' if 'BTC' in active_sym else active_sym
-            supports, resistances = fetch_daily_pivots(delta_sym)
-            if supports:
-              pivots_cache[active_sym] = {
-                  'supports': supports,
-                  'resistances': resistances,
-              }
-              print(
-                  f'✅ Pivots successfully loaded for {active_sym}', flush=True
-              )
-            else:
-              print(
-                  f'⚠️ Failed to fetch pivots for {active_sym}, retrying next'
-                  ' cycle...',
-                  flush=True,
-              )
-              continue
+            pivots_cache[active_sym] = {
+                'supports': supports,
+                'resistances': resistances,
+            }
+            print(
+                f'✅ Static Pivots successfully generated & locked for'
+                f' {active_sym}',
+                flush=True,
+            )
 
           supports = pivots_cache[active_sym]['supports']
           resistances = pivots_cache[active_sym]['resistances']
@@ -253,12 +212,9 @@ def run_kk_signal_system():
           prev_c = last_close.get(active_sym, None)
           if prev_c is None:
             last_close[active_sym] = c_close
-            print(
-                f'📌 Initializing previous close for {active_sym} at {c_close}',
-                flush=True,
-            )
             continue
 
+          # Crossover / Crossunder लॉजिक
           crossover_support = any(
               prev_c <= s and c_close > s for s in supports
           )
@@ -281,7 +237,6 @@ def run_kk_signal_system():
           )
 
           if hit_sl:
-            print(f'🛑 Stop loss hit triggered for {active_sym}', flush=True)
             if current_pos == 1:
               send_telegram_message(
                   f'❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol:'
@@ -301,7 +256,6 @@ def run_kk_signal_system():
 
           if current_pos == 0:
             if raw_buy:
-              print(f'🚀 Raw Buy condition met for {active_sym}!', flush=True)
               pos[active_sym] = 1
               sl[active_sym] = round(c_low, 2)
               entry_price[active_sym] = round(c_close, 2)
@@ -329,7 +283,6 @@ def run_kk_signal_system():
               send_telegram_message(msg)
 
             elif raw_sell:
-              print(f'🔻 Raw Sell condition met for {active_sym}!', flush=True)
               pos[active_sym] = -1
               sl[active_sym] = round(c_high, 2)
               entry_price[active_sym] = round(c_close, 2)
@@ -368,7 +321,7 @@ def run_kk_signal_system():
               flush=True,
           )
       else:
-        print('⚠️ Waiting for live prices from Delta Exchange...', flush=True)
+        print('⚠️ Waiting for live prices...', flush=True)
 
       print('----------------------------------------', flush=True)
       time.sleep(60)
@@ -380,4 +333,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-          
+  

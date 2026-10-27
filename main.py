@@ -9,7 +9,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b"KK Signal System V2 (PineScript Logic Engine) is Active & Running!")
+        self.wfile.write(b"KK Signal System V2 (Direct Tickers Engine) is Active & Running!")
         
     def log_message(self, format, *args):
         return
@@ -56,44 +56,44 @@ def send_telegram_message(message):
 def fetch_market_data():
     market_data = {}
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Cache-Control": "no-cache"}
-    symbols_to_fetch = {
-        "BTC-USDT": "BTCUSD",
-        "ETH-USDT": "ETHUSD",
-        "XAUTUSD": "XAUTUSD"
-    }
+    try:
+        url = f"{BASE_URL}/v2/tickers"
+        res = requests.get(url, headers=headers, timeout=10)
+        if res.status_code == 200:
+            data = res.json()
+            results = data.get("result", [])
+            if not results and isinstance(data, list):
+                results = data
 
-    for internal_sym, api_sym in symbols_to_fetch.items():
-        try:
-            # Fetch 24h stats for High, Low, Close (acting as daily/candle reference)
-            ticker_url = f"{BASE_URL}/v2/tickers/{api_sym}"
-            t_res = requests.get(ticker_url, headers=headers, timeout=10)
-            if t_res.status_code == 200:
-                json_resp = t_res.json()
-                t_data = json_resp.get("result") if isinstance(json_resp, dict) else {}
-                if isinstance(t_data, dict):
-                    close_price = t_data.get("close") or t_data.get("mark_price") or t_data.get("ltp")
-                    high_price = t_data.get("high_24h") or t_data.get("mark_high_24h") or close_price
-                    low_price = t_data.get("low_24h") or t_data.get("mark_low_24h") or close_price
-                    open_price = t_data.get("open_24h") or close_price
+            for ticker in results:
+                sym = str(ticker.get("symbol") or ticker.get("contract_symbol") or "").upper()
+                close_price = ticker.get("close") or ticker.get("mark_price") or ticker.get("ltp") or ticker.get("spot_price")
+                high_price = ticker.get("high_24h") or ticker.get("mark_high_24h") or close_price
+                low_price = ticker.get("low_24h") or ticker.get("mark_low_24h") or close_price
+                open_price = ticker.get("open_24h") or close_price
 
-                    if close_price:
+                if close_price is not None:
+                    try:
                         c_val = float(close_price)
                         h_val = float(high_price) if high_price else c_val
                         l_val = float(low_price) if low_price else c_val
                         o_val = float(open_price) if open_price else c_val
 
-                        market_data[internal_sym] = {
-                            "close": c_val,
-                            "high": h_val,
-                            "low": l_val,
-                            "open": o_val
-                        }
-        except Exception as e:
-            print(f"⚠️ Error fetching {api_sym}: {e}", flush=True)
+                        candle_info = {"close": c_val, "high": h_val, "low": l_val, "open": o_val}
+
+                        if sym in ["BTCUSD", "BTC-USDT"] and c_val > 10000:
+                            market_data["BTC-USDT"] = candle_info
+                        elif sym in ["ETHUSD", "ETH-USDT"] and c_val > 500:
+                            market_data["ETH-USDT"] = candle_info
+                        elif sym in ["XAUTUSD", "XAUT-USD", "XAUUSD"] and c_val > 1000:
+                            market_data["XAUTUSD"] = candle_info
+                    except:
+                        pass
+    except Exception as e:
+        print(f"⚠️ Live Fetch Exception: {e}", flush=True)
     return market_data
 
 def calculate_pivots(high_d, low_d, close_d):
-    # Exact PineScript Standard & Fibonacci Pivot formulas from your code
     p_std  = (high_d + low_d + close_d) / 3.0
     r1_std = (2 * p_std) - low_d
     s1_std = (2 * p_std) - high_d
@@ -117,8 +117,8 @@ def calculate_pivots(high_d, low_d, close_d):
     }
 
 def run_kk_signal_system():
-    print("🚀 KK Signal System V2 (PineScript Logic) - Active!", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V2</b> Started with Exact PineScript Logic!")
+    print("🚀 KK Signal System V2 (Tickers Engine) - Active!", flush=True)
+    send_telegram_message("🚀 <b>KK Signal System V2</b> Started Successfully!")
     
     pos, sl, entry_price = load_state()
 
@@ -132,13 +132,10 @@ def run_kk_signal_system():
                     c_low   = c_data["low"]
                     c_open  = c_data["open"]
 
-                    # Exact PineScript conditions
                     is_green = c_close > c_open
                     is_red   = c_close < c_open
 
                     pivots = calculate_pivots(c_high, c_low, c_close)
-                    
-                    # Equivalent to ta.crossover / ta.crossunder in your script
                     crossover_support = any(c_close >= s for s in pivots["supports"])
                     crossunder_resist = any(c_close <= r for r in pivots["resistances"])
 
@@ -149,7 +146,6 @@ def run_kk_signal_system():
                     current_sl  = sl.get(active_sym, None)
                     current_entry = entry_price.get(active_sym, None)
 
-                    # Stop Loss check (hitSL logic)
                     hit_sl = current_sl is not None and ((current_pos == 1 and c_low <= current_sl) or (current_pos == -1 and c_high >= current_sl))
 
                     if hit_sl:

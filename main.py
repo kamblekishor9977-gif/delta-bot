@@ -13,9 +13,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
   def do_GET(self):
     self.send_response(200)
     self.end_headers()
-    self.wfile.write(
-        b'KK Signal System V2 (Pine Script Exact Logic) is Active & Running!'
-    )
+    self.wfile.write(b'KK Signal System V2 Debug Mode is Active & Running!')
 
   def log_message(self, format, *args):
     return
@@ -46,8 +44,8 @@ def load_state():
             data.get('prev_close', {c: None for c in coins}),
             data.get('pivots', {c: None for c in coins}),
         )
-    except:
-      pass
+    except Exception as e:
+      print(f'⚠️ Load State Error: {e}', flush=True)
   return (
       {c: 0 for c in coins},
       {c: None for c in coins},
@@ -86,28 +84,35 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-# मागील दिवसाचा (Daily) डेटा फेच करून पिव्हट्स एकदाच काढण्यासाठी फंक्शन
 def fetch_daily_pivots(symbol):
   try:
-    # Delta exchange history candles for 1 day resolution
-    url = f'{BASE_URL}/v2/history/candles?resolution=1d&symbol={symbol}&limit=2'
+    # Delta Exchange V2 history candles endpoint check
+    url = f'{BASE_URL}/v2/history/candles?resolution=1d&symbol={symbol}&limit=3'
     headers = {
         'User-Agent': 'Mozilla/5.0',
         'Accept': 'application/json',
         'Cache-Control': 'no-cache',
     }
+    print(f'🔍 Fetching daily pivots for {symbol} from URL: {url}', flush=True)
     res = requests.get(url, headers=headers, timeout=10)
+    print(f'🔍 Pivot API Status Code: {res.status_code}', flush=True)
+
     if res.status_code == 200:
       data = res.json()
       candles = data.get('result', [])
+      print(f'🔍 Received {len(candles)} candles for pivots.', flush=True)
       if candles and len(candles) >= 2:
-        # candles[-2] हा मागील पूर्ण दिवसाचा डेटा असतो (Pine script high[1], low[1], close[1] प्रमाणे)
         prev_candle = candles[-2]
         prevHigh = float(prev_candle['high'])
         prevLow = float(prev_candle['low'])
         prevClose = float(prev_candle['close'])
 
-        # Standard Pivots
+        print(
+            f'📊 Prev Day Data -> High: {prevHigh}, Low: {prevLow}, Close:'
+            f' {prevClose}',
+            flush=True,
+        )
+
         p_std = (prevHigh + prevLow + prevClose) / 3.0
         r1_std = (2 * p_std) - prevLow
         s1_std = (2 * p_std) - prevHigh
@@ -116,7 +121,6 @@ def fetch_daily_pivots(symbol):
         r3_std = prevHigh + 2 * (p_std - prevLow)
         s3_std = prevHigh - 2 * (prevHigh - prevLow)
 
-        # Fibonacci Pivots
         range_val = prevHigh - prevLow
         p_fib = p_std
         r1_fib = p_fib + (range_val * 0.382)
@@ -198,39 +202,50 @@ def fetch_live_candles():
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Pine Exact Logic) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Debug Mode) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started Successfully with Pine Exact Logic!'
+      '🚀 <b>KK Signal System V2</b> Started in Debug Logging Mode!'
   )
 
   pos, sl, entry_price, last_close, pivots_cache = load_state()
 
   while True:
     try:
+      print('🔄 Fetching live market candles...', flush=True)
       m_data = fetch_live_candles()
       if m_data:
+        print(
+            f'📊 Live data received for symbols: {list(m_data.keys())}',
+            flush=True,
+        )
         for active_sym, c_data in m_data.items():
           c_close = c_data['close']
           c_high = c_data['high']
           c_low = c_data['low']
           c_open = c_data['open']
 
-          # दिवस बदलल्यास किंवा पहिल्यांदा पिव्हट्स लोड करणे
           if active_sym not in pivots_cache or not pivots_cache[active_sym]:
-            supports, resistances = fetch_daily_pivots(
-                active_sym
-            )  # किंवा 'BTCUSDT' प्रमाणे सिम्बॉल
+            print(
+                f'⚙️ Loading static pivots for symbol: {active_sym}', flush=True
+            )
+            # Delta exchange spot/futures symbol format check
+            delta_sym = 'BTCUSDT' if 'BTC' in active_sym else active_sym
+            supports, resistances = fetch_daily_pivots(delta_sym)
             if supports:
               pivots_cache[active_sym] = {
                   'supports': supports,
                   'resistances': resistances,
               }
-
-          if (
-              active_sym not in pivots_cache
-              or not pivots_cache[active_sym]
-          ):
-            continue
+              print(
+                  f'✅ Pivots successfully loaded for {active_sym}', flush=True
+              )
+            else:
+              print(
+                  f'⚠️ Failed to fetch pivots for {active_sym}, retrying next'
+                  ' cycle...',
+                  flush=True,
+              )
+              continue
 
           supports = pivots_cache[active_sym]['supports']
           resistances = pivots_cache[active_sym]['resistances']
@@ -238,10 +253,12 @@ def run_kk_signal_system():
           prev_c = last_close.get(active_sym, None)
           if prev_c is None:
             last_close[active_sym] = c_close
+            print(
+                f'📌 Initializing previous close for {active_sym} at {c_close}',
+                flush=True,
+            )
             continue
 
-          # Pine Script मधील Crossover आणि Crossunder लॉजिक:
-          # ta.crossover(close, level) -> prev_close <= level and close > level
           crossover_support = any(
               prev_c <= s and c_close > s for s in supports
           )
@@ -257,15 +274,14 @@ def run_kk_signal_system():
 
           current_pos = pos.get(active_sym, 0)
           current_sl = sl.get(active_sym, None)
-          current_entry = entry_price.get(active_sym, None)
 
-          # Stop Loss Hit तपासा (Pine Script प्रमाणे low <= sl किंवा high >= sl)
           hit_sl = current_sl is not None and (
               (current_pos == 1 and c_low <= current_sl)
               or (current_pos == -1 and c_high >= current_sl)
           )
 
           if hit_sl:
+            print(f'🛑 Stop loss hit triggered for {active_sym}', flush=True)
             if current_pos == 1:
               send_telegram_message(
                   f'❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol:'
@@ -283,9 +299,9 @@ def run_kk_signal_system():
             save_state(pos, sl, entry_price, last_close, pivots_cache)
             current_pos = 0
 
-          # Pine Script मधील Position State Machine
           if current_pos == 0:
             if raw_buy:
+              print(f'🚀 Raw Buy condition met for {active_sym}!', flush=True)
               pos[active_sym] = 1
               sl[active_sym] = round(c_low, 2)
               entry_price[active_sym] = round(c_close, 2)
@@ -306,13 +322,14 @@ def run_kk_signal_system():
                   f' <b>Entry Price:</b> <code>{entry}</code>\n🛑 <b>Stop Loss'
                   f' (Low):</b> <code>{sl[active_sym]}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯'
                   f' <b>Target 1:1</b> ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b>'
-                  f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
-                  f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
-                  f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
+                  f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b>'
+                  f' ➜ <code>{t3}</code>\n🎯 <b>Target 1:4</b>'
+                  f' ➜ <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
               )
               send_telegram_message(msg)
 
             elif raw_sell:
+              print(f'🔻 Raw Sell condition met for {active_sym}!', flush=True)
               pos[active_sym] = -1
               sl[active_sym] = round(c_high, 2)
               entry_price[active_sym] = round(c_close, 2)
@@ -333,9 +350,9 @@ def run_kk_signal_system():
                   f' <b>Entry Price:</b> <code>{entry}</code>\n🛑 <b>Stop Loss'
                   f' (High):</b> <code>{sl[active_sym]}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯'
                   f' <b>Target 1:1</b> ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b>'
-                  f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
-                  f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
-                  f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
+                  f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b>'
+                  f' ➜ <code>{t3}</code>\n🎯 <b>Target 1:4</b>'
+                  f' ➜ <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
               )
               send_telegram_message(msg)
 
@@ -351,7 +368,7 @@ def run_kk_signal_system():
               flush=True,
           )
       else:
-        print('⚠️ Waiting for live prices...', flush=True)
+        print('⚠️ Waiting for live prices from Delta Exchange...', flush=True)
 
       print('----------------------------------------', flush=True)
       time.sleep(60)
@@ -363,4 +380,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-              
+          

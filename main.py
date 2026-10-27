@@ -14,7 +14,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Tickers Pivot Engine) is Active & Running!'
+        b'KK Signal System V2 (Exact Daily Pivots Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -86,31 +86,63 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-# डेल्टाच्या tickers डेटावरून High, Low, Close वापरून पिव्हट्स कॅल्क्युलेट करणे (एरर फ्री)
-def calculate_pivots_from_ticker(high_val, low_val, close_val):
-  p_std = (high_val + low_val + close_val) / 3.0
-  r1_std = (2 * p_std) - low_val
-  s1_std = (2 * p_std) - high_val
-  r2_std = p_std + (high_val - low_val)
-  s2_std = p_std - (high_val - low_val)
-  r3_std = high_val + 2 * (p_std - low_val)
-  s3_std = high_val - 2 * (high_val - low_val)
+# डेल्टा एक्सचेंजच्या हिस्टरी API मधੋਂ TradingView प्रमाणे मागील दिवसाची (Previous Day) 1D कॅण्डल फेच करणे
+def fetch_exact_daily_pivots(symbol):
+  try:
+    # Delta exchange history candles requires product symbol like BTCUSDT
+    delta_sym = symbol.replace('-', '')
+    url = f'{BASE_URL}/v2/history/candles?resolution=1d&symbol={delta_sym}&limit=3'
+    headers = {
+        'User-Agent': 'Mozilla/5.0',
+        'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
+    }
+    print(f'🔍 Fetching 1D candles for {symbol} from: {url}', flush=True)
+    res = requests.get(url, headers=headers, timeout=10)
+    print(f'🔍 API Status Code: {res.status_code}', flush=True)
 
-  range_val = high_val - low_val
-  p_fib = p_std
-  r1_fib = p_fib + (range_val * 0.382)
-  r2_fib = p_fib + (range_val * 0.618)
-  r3_fib = p_fib + (range_val * 1.000)
-  s1_fib = p_fib - (range_val * 0.382)
-  s2_fib = p_fib - (range_val * 0.618)
-  s3_fib = p_fib - (range_val * 1.000)
+    if res.status_code == 200:
+      data = res.json()
+      candles = data.get('result', [])
+      if candles and len(candles) >= 2:
+        # candles[-2] हा मागील पूर्ण दिवसाचा डेटा असतो (Pine script high[1], low[1], close[1])
+        prev_candle = candles[-2]
+        prevHigh = float(prev_candle['high'])
+        prevLow = float(prev_candle['low'])
+        prevClose = float(prev_candle['close'])
 
-  supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
-  resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
-  return supports, resistances
+        print(
+            f'📊 [{symbol}] Prev Day 1D High: {prevHigh}, Low: {prevLow}, Close:'
+            f' {prevClose}',
+            flush=True,
+        )
+
+        p_std = (prevHigh + prevLow + prevClose) / 3.0
+        r1_std = (2 * p_std) - prevLow
+        s1_std = (2 * p_std) - prevHigh
+        r2_std = p_std + (prevHigh - prevLow)
+        s2_std = p_std - (prevHigh - prevLow)
+        r3_std = prevHigh + 2 * (p_std - prevLow)
+        s3_std = prevHigh - 2 * (prevHigh - prevLow)
+
+        range_val = prevHigh - prevLow
+        p_fib = p_std
+        r1_fib = p_fib + (range_val * 0.382)
+        r2_fib = p_fib + (range_val * 0.618)
+        r3_fib = p_fib + (range_val * 1.000)
+        s1_fib = p_fib - (range_val * 0.382)
+        s2_fib = p_fib - (range_val * 0.618)
+        s3_fib = p_fib - (range_val * 1.000)
+
+        supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
+        resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
+        return supports, resistances
+  except Exception as e:
+    print(f'⚠️ Error fetching 1D pivots for {symbol}: {e}', flush=True)
+  return None, None
 
 
-def fetch_market_data():
+def fetch_live_candles():
   timestamp = int(time.time())
   url = f'{BASE_URL}/v2/tickers?t={timestamp}'
   headers = {
@@ -174,16 +206,16 @@ def fetch_market_data():
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Tickers Engine) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Exact Daily Pivots) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started Successfully with Tickers Engine!'
+      '🚀 <b>KK Signal System V2</b> Started with Exact Daily Pivots Engine!'
   )
 
   pos, sl, entry_price, last_close, pivots_cache = load_state()
 
   while True:
     try:
-      m_data = fetch_market_data()
+      m_data = fetch_live_candles()
       if m_data:
         for active_sym, c_data in m_data.items():
           c_close = c_data['close']
@@ -191,20 +223,27 @@ def run_kk_signal_system():
           c_low = c_data['low']
           c_open = c_data['open']
 
-          # पिव्हट्स सेट करा (पहिल्यांदा आल्यावर लॉक होतील)
           if active_sym not in pivots_cache or not pivots_cache[active_sym]:
-            supports, resistances = calculate_pivots_from_ticker(
-                c_high, c_low, c_close
-            )
-            pivots_cache[active_sym] = {
-                'supports': supports,
-                'resistances': resistances,
-            }
             print(
-                f'✅ Static Pivots successfully generated & locked for'
-                f' {active_sym}',
+                f'⚙️ Fetching exact previous day 1D pivots for {active_sym}',
                 flush=True,
             )
+            supports, resistances = fetch_exact_daily_pivots(active_sym)
+            if supports:
+              pivots_cache[active_sym] = {
+                  'supports': supports,
+                  'resistances': resistances,
+              }
+              print(
+                  f'✅ 1D Pivots successfully locked for {active_sym}',
+                  flush=True,
+              )
+            else:
+              print(
+                  f'⚠️ Retrying 1D pivots fetch for {active_sym} next cycle...',
+                  flush=True,
+              )
+              continue
 
           supports = pivots_cache[active_sym]['supports']
           resistances = pivots_cache[active_sym]['resistances']
@@ -214,7 +253,6 @@ def run_kk_signal_system():
             last_close[active_sym] = c_close
             continue
 
-          # Crossover / Crossunder लॉजिक
           crossover_support = any(
               prev_c <= s and c_close > s for s in supports
           )

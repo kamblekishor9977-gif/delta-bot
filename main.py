@@ -4,7 +4,6 @@ import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import ccxt
 import requests
 
 
@@ -14,7 +13,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (CCXT Delta Engine) is Active & Running!'
+        b'KK Signal System V2 (Direct Uncached Delta Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -27,17 +26,12 @@ def run_web_server():
   server.serve_forever()
 
 
+BASE_URL = 'https://api.delta.exchange'
+
 # Telegram Bot Credentials
 TELEGRAM_BOT_TOKEN = '8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY'
 TELEGRAM_CHAT_ID = '752964344'
 STATE_FILE = 'trade_state.json'
-
-# Initialize Delta exchange via CCXT for real-time un-cached prices
-exchange = ccxt.delta(
-    {
-        'enableRateLimit': True,
-    }
-)
 
 
 def load_state():
@@ -91,29 +85,56 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-def fetch_ccxt_market_data():
+def fetch_live_delta_ticker():
+  # Using dynamic timestamp to strictly bypass any server-side or cloudflare caching
+  ts = int(time.time() * 1000)
+  url = f'{BASE_URL}/v2/tickers?_t={ts}'
+  headers = {
+      'User-Agent': (
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      ),
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+  }
   try:
-    # Fetch ticker directly via CCXT from Delta exchange
-    ticker = exchange.fetch_ticker('BTC/USDT:USDT')
-    if not ticker or 'last' not in ticker:
-      ticker = exchange.fetch_ticker('BTC/USDT')
+    res = requests.get(url, headers=headers, timeout=10)
+    if res.status_code == 200:
+      data = res.json()
+      if data.get('success') and data.get('result'):
+        for ticker in data['result']:
+          sym = ticker.get('symbol', '')
+          if sym in ['BTC-USDT', 'BTCUSDT'] or (
+              'BTC' in sym and 'USDT' in sym
+          ):
+            c_price = (
+                ticker.get('close')
+                or ticker.get('mark_price')
+                or ticker.get('ltp')
+            )
+            h_price = (
+                ticker.get('high_24h')
+                or ticker.get('mark_high_24h')
+                or c_price
+            )
+            l_price = (
+                ticker.get('low_24h')
+                or ticker.get('mark_low_24h')
+                or c_price
+            )
+            o_price = ticker.get('open_24h') or c_price
 
-    c_price = float(ticker.get('last', 0))
-    h_price = float(ticker.get('high', c_price))
-    l_price = float(ticker.get('low', c_price))
-    o_price = float(ticker.get('open', c_price))
-
-    if c_price > 10000:
-      return {
-          'symbol': 'BTC-USDT',
-          'close': c_price,
-          'high': h_price,
-          'low': l_price,
-          'open': o_price,
-          'prevClose': o_price,
-      }
+            if c_price and float(c_price) > 10000:
+              return {
+                  'symbol': 'BTC-USDT',
+                  'close': float(c_price),
+                  'high': float(h_price),
+                  'low': float(l_price),
+                  'open': float(o_price),
+                  'prevClose': float(o_price),
+              }
   except Exception as e:
-    print(f'⚠️ CCXT Live Price Fetch Exception: {e}', flush=True)
+    print(f'⚠️ Delta Ticker Fetch Exception: {e}', flush=True)
   return None
 
 
@@ -141,9 +162,12 @@ def calculate_pivots(prev_high, prev_low, prev_close):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (CCXT Delta Engine) - Active!', flush=True)
+  print(
+      '🚀 KK Signal System V2 (Direct Uncached Delta Engine) - Active!',
+      flush=True,
+  )
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started with CCXT Delta Engine!'
+      '🚀 <b>KK Signal System V2</b> Started with Uncached Direct Delta Engine!'
   )
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
@@ -156,7 +180,7 @@ def run_kk_signal_system():
 
   while True:
     try:
-      market_info = fetch_ccxt_market_data()
+      market_info = fetch_live_delta_ticker()
 
       if market_info:
         c_close = market_info['close']
@@ -283,7 +307,7 @@ def run_kk_signal_system():
             flush=True,
         )
       else:
-        print('⚠️ Waiting for CCXT live price...', flush=True)
+        print('⚠️ Waiting for live price...', flush=True)
 
       print('----------------------------------------', flush=True)
       sleep_time = 60 - (time.time() % 60)
@@ -297,4 +321,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-  
+        

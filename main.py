@@ -69,7 +69,7 @@ def save_state(pos, sl, entry, prev_close):
           f,
       )
   except Exception as e:
-      print(f'⚠️ State Save Error: {e}', flush=True)
+    print(f'⚠️ State Save Error: {e}', flush=True)
 
 
 def send_telegram_message(message):
@@ -107,7 +107,6 @@ def get_btc_live_price():
               or ticker.get('mark_price')
               or ticker.get('spot_price')
           )
-          # Proper 24h high, low and open handling to prevent false SL hits
           high_p = (
               ticker.get('high_24h')
               or ticker.get('mark_high_24h')
@@ -127,6 +126,11 @@ def get_btc_live_price():
           if price is not None:
             c = float(price)
             if c > 10000:
+              print(
+                  f'📡 Fetched Live BTC Price: {c} (High: {high_p}, Low:'
+                  f' {low_p})',
+                  flush=True,
+              )
               return {
                   'symbol': 'BTC-USDT',
                   'close': c,
@@ -136,10 +140,10 @@ def get_btc_live_price():
                   'prevClose': float(open_p),
               }
 
-    print('BTC price not found.')
+    print('⚠️ BTC price not found in ticker list.')
 
   except Exception as e:
-    print(f'Error fetching BTC price: {e}')
+    print(f'⚠️ Error fetching BTC price: {e}')
 
   return None
 
@@ -322,4 +326,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-                
+  

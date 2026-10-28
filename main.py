@@ -30,23 +30,21 @@ def run_web_server():
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(('0.0.0.0', port), SimpleHandler).serve_forever()
 
-# ============ STATE MANAGEMENT (UPDATED) ============
+# ============ STATE MANAGEMENT ============
 def load_state():
     if os.path.exists(STATE_FILE):
         try:
             with open(STATE_FILE) as f:
                 d = json.load(f)
-                pos = {s: d.get("pos",{}).get(s,0) for s in SYMBOLS}
-                sl = {s: d.get("sl",{}).get(s)    for s in SYMBOLS}
-                last_bar = d.get("last_bar", {})  # 🔴 last_bar पण लोड करा
-                return pos, sl, last_bar
+                return ({s: d.get("pos",{}).get(s,0) for s in SYMBOLS},
+                        {s: d.get("sl",{}).get(s)    for s in SYMBOLS},
+                        d.get("last_bar", {}))
         except: pass
     return {s:0 for s in SYMBOLS}, {s:None for s in SYMBOLS}, {}
 
 def save_state(pos, sl, last_bar):
     try:
-        with open(STATE_FILE,"w") as f: 
-            json.dump({"pos":pos, "sl":sl, "last_bar":last_bar}, f) # 🔴 last_bar पण सेव्ह करा
+        with open(STATE_FILE,"w") as f: json.dump({"pos":pos, "sl":sl, "last_bar":last_bar}, f)
     except Exception as e: print(f"State Save Error: {e}", flush=True)
 
 # ============ TELEGRAM ============
@@ -66,13 +64,8 @@ def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     try:
         r = requests.get(url, params=params, timeout=15)
         if r.status_code == 200:
-            data = r.json()
-            return data.get("result", []) or []
-        else:
-            print(f"API Error {symbol}: {r.status_code}", flush=True)
-            return []
-    except Exception as e:
-        print(f"Candle Fetch Error ({symbol}): {e}", flush=True)
+            return r.json().get("result", []) or []
+    except Exception: pass
     return []
 
 def fetch_live_price(symbol):
@@ -120,11 +113,12 @@ def calculate_pivots(h, l, c):
     s2_fib = p_fib - rng * 0.618
     s3_fib = p_fib - rng * 1.000
 
-    return {"p_std":p_std,"r1_std":r1_std,"s1_std":s1_std,
-            "r2_std":r2_std,"s2_std":s2_std,"r3_std":r3_std,"s3_std":s3_std,
-            "p_fib":p_fib,"r1_fib":r1_fib,"s1_fib":s1_fib,
-            "r2_fib":r2_fib,"s2_fib":s2_fib,"r3_fib":r3_fib,"s3_fib":s3_fib}
+    return {"S1_Std":s1_std,"S2_Std":s2_std,"S3_Std":s3_std,
+            "R1_Std":r1_std,"R2_Std":r2_std,"R3_Std":r3_std,
+            "S1_Fib":s1_fib,"S2_Fib":s2_fib,"S3_Fib":s3_fib,
+            "R1_Fib":r1_fib,"R2_Fib":r2_fib,"R3_Fib":r3_fib}
 
+# 🔴 UPDATED LOGIC: फक्त Crossover (पार करून वर क्लोज होणे) बघणार
 def check_signal(prev, cur, piv):
     pc  = float(prev["close"])
     o   = float(cur["open"]);  hi = float(cur["high"])
@@ -133,14 +127,19 @@ def check_signal(prev, cur, piv):
     is_green = cl > o
     is_red   = cl < o
 
-    supports    = [piv["s1_fib"],piv["s2_fib"],piv["s3_fib"], piv["s1_std"],piv["s2_std"],piv["s3_std"]]
-    resistances = [piv["r1_fib"],piv["r2_fib"],piv["r3_fib"], piv["r1_std"],piv["r2_std"],piv["r3_std"]]
+    # BUY: मागची कँडल सपोर्टच्या खाली होती आणि आत्ताची वर क्लोज झाली
+    if is_green:
+        for name, s in piv.items():
+            if "S" in name: # फक्त सपोर्टस बघायचे
+                if pc <= s and cl > s:  # True Crossover
+                    return "BUY", lo, cl, f"Crossover {name} @ {round(s,2)}"
 
-    near_support = any((pc <= s and cl > s) or (lo <= s and cl > s) for s in supports)
-    near_resist  = any((pc >= r and cl < r) or (hi >= r and cl < r) for r in resistances)
-
-    if is_green and near_support: return "BUY",  lo, cl
-    if is_red   and near_resist:  return "SELL", hi, cl
+    # SELL: मागची कँडल रेझिस्टन्सच्या वर होती आणि आत्ताची खाली क्लोज झाली
+    if is_red:
+        for name, r in piv.items():
+            if "R" in name: # फक्त रेझिस्टन्स बघायचे
+                if pc >= r and cl < r:  # True Crossunder
+                    return "SELL", hi, cl, f"Crossunder {name} @ {round(r,2)}"
     return None
 
 def apply_buffer(sl, side):
@@ -149,10 +148,9 @@ def apply_buffer(sl, side):
 
 # ============ MAIN ENGINE ============
 def run_kk_signal_system():
-    print(f"🚀 KK Signal System V2 | {SYMBOLS} | TF: {CANDLE_RESOLUTION} | 1-Min Loop", flush=True)
+    print(f"🚀 KK Signal System V2 | {SYMBOLS} | TF: {CANDLE_RESOLUTION} | Strict Crossover Mode", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2</b> Started | TF: {CANDLE_RESOLUTION}")
 
-    # 🔴 अपडेटेड लोड स्टेट
     pos, sl, last_bar = load_state()
     entry_map    = {s: None for s in SYMBOLS}
     pivots_cache = {}   
@@ -162,11 +160,10 @@ def run_kk_signal_system():
         try:
             today = datetime.now(timezone.utc).date()
 
-            # New Day Reset
             if RESET_ON_NEW_DAY and last_day and today != last_day:
                 for s in SYMBOLS:
                     pos[s], sl[s], entry_map[s] = 0, None, None
-                last_bar = {} # नवीन दिवशी last_bar रिसेट करा
+                last_bar = {}
                 save_state(pos, sl, last_bar)
                 print("🔁 New day → state reset", flush=True)
                 send_telegram_message("🔁 New trading day — Pivots Updated & State Reset")
@@ -193,26 +190,24 @@ def run_kk_signal_system():
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
                         side = "LONG" if pos[sym]==1 else "SHORT"
-                        send_telegram_message(f"❌ <b>STOP LOSS HIT ({side})!</b>\nSymbol: <b>{sym}</b>\nSL: <code>{sl[sym]}</code>\nTrigger: <code>{live_price}</code>")
+                        send_telegram_message(f"❌ <b>STOP LOSS HIT ({side})!</b>\nSymbol: <b>{sym}</b>\nSL: <code>{sl[sym]}</code>")
                         print(f"❌ SL HIT {sym} {side} @ {live_price}", flush=True)
                         pos[sym], sl[sym], entry_map[sym] = 0, None, None
                         save_state(pos, sl, last_bar)
                         continue
 
-                # डुप्लिकेट सिग्नल रोखण्यासाठी चेक
                 if last_bar.get(sym) == bar_time:
                     status = "LONG" if pos[sym]==1 else ("SHORT" if pos[sym]==-1 else "NEUTRAL")
                     print(f"[{sym}] Live: {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
                     continue
                 
-                # नवीन कँडल आली आहे
                 last_bar[sym] = bar_time
-                save_state(pos, sl, last_bar) # 🔴 कँडल अपडेट होताच सेव्ह करा
+                save_state(pos, sl, last_bar)
                 
                 sig = check_signal(prev_bar, cur_bar, piv)
 
                 if sig:
-                    typ, raw_sl, raw_entry = sig
+                    typ, raw_sl, raw_entry, trigger_reason = sig
                     entry = round(raw_entry, 2)
 
                     if typ == "BUY" and pos[sym] in (0, -1):
@@ -221,11 +216,15 @@ def run_kk_signal_system():
                         if risk > 0:
                             pos[sym], sl[sym], entry_map[sym] = 1, stop, entry
                             tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]
+                            
+                            print(f"✅ BUY {sym} @ {entry} | SL:{stop} | Reason: {trigger_reason}", flush=True)
                             send_telegram_message(
-                                f"🟢 <b>BUY SIGNAL!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>LONG</b>\n━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n━━━━━━━━━━━━━━━━━━━━\n"
+                                f"🟢 <b>BUY SIGNAL!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>LONG</b>\n"
+                                f"📌 <b>Trigger:</b> {trigger_reason}\n"
+                                f"━━━━━━━━━━━━━━━━━━━━\n"
+                                f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
+                                f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
-                            print(f"✅ BUY {sym} @ {entry} | SL:{stop}", flush=True)
                             save_state(pos, sl, last_bar)
 
                     elif typ == "SELL" and pos[sym] in (0, 1):
@@ -234,11 +233,15 @@ def run_kk_signal_system():
                         if risk > 0:
                             pos[sym], sl[sym], entry_map[sym] = -1, stop, entry
                             tg = [round(entry - risk*rr, 2) for rr in RR_TARGETS]
+                            
+                            print(f"✅ SELL {sym} @ {entry} | SL:{stop} | Reason: {trigger_reason}", flush=True)
                             send_telegram_message(
-                                f"🔴 <b>SELL SIGNAL!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>SHORT</b>\n━━━━━━━━━━━━━━━━━━━━\n"
-                                f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n━━━━━━━━━━━━━━━━━━━━\n"
+                                f"🔴 <b>SELL SIGNAL!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>SHORT</b>\n"
+                                f"📌 <b>Trigger:</b> {trigger_reason}\n"
+                                f"━━━━━━━━━━━━━━━━━━━━\n"
+                                f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
+                                f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
-                            print(f"✅ SELL {sym} @ {entry} | SL:{stop}", flush=True)
                             save_state(pos, sl, last_bar)
 
                 status = "LONG" if pos[sym]==1 else ("SHORT" if pos[sym]==-1 else "NEUTRAL")

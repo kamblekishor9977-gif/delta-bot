@@ -15,7 +15,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Realtime Price Engine) is Active & Running!'
+        b'KK Signal System V2 (Live Price Fixed Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -88,17 +88,19 @@ def send_telegram_message(message):
 
 
 def fetch_btc_market_data():
-  r_val = random.randint(1, 1000000)
-  url = f'{BASE_URL}/v2/tickers?_=' + str(r_val)
+  # Delta exchange live price fetching using session to avoid caching
+  session = requests.Session()
+  r_val = random.randint(1, 99999999)
+  url = f'{BASE_URL}/v2/tickers?nocache={r_val}'
   headers = {
-      'User-Agent': 'Mozilla/5.0',
+      'User-Agent': (
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      ),
       'Accept': 'application/json',
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0',
+      'Cache-Control': 'no-cache',
   }
   try:
-    res = requests.get(url, headers=headers, timeout=10)
+    res = session.get(url, headers=headers, timeout=10)
     if res.status_code == 200:
       data = res.json()
       if data.get('success') and data.get('result'):
@@ -162,9 +164,9 @@ def calculate_pivots(high_d, low_d, close_d):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Realtime Price Engine) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Live Price Fixed Engine) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started with Realtime Price Engine!'
+      '🚀 <b>KK Signal System V2</b> Started with Live Price Fixed Engine!'
   )
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
@@ -313,4 +315,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-                
+      

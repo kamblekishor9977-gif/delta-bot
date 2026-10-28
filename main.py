@@ -14,7 +14,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (4-Level Pivots Engine) is Active & Running!'
+        b'KK Signal System V2 (Exact Pine Logic Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -32,10 +32,48 @@ BASE_URL = 'https://api.delta.exchange'
 # Telegram Bot Credentials
 TELEGRAM_BOT_TOKEN = '8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY'
 TELEGRAM_CHAT_ID = '752964344'
+STATE_FILE = 'trade_state.json'
+
+
+def load_state():
+  coins = ['BTC-USDT', 'ETH-USDT', 'XAUTUSD']
+  if os.path.exists(STATE_FILE):
+    try:
+      with open(STATE_FILE, 'r') as f:
+        data = json.load(f)
+        return (
+            data.get('pos', {c: 0 for c in coins}),
+            data.get('sl', {c: None for c in coins}),
+            data.get('entry', {c: None for c in coins}),
+            data.get('prev_close', {c: None for c in coins}),
+        )
+    except Exception as e:
+      print(f'⚠️ Load State Error: {e}', flush=True)
+  return (
+      {c: 0 for c in coins},
+      {c: None for c in coins},
+      {c: None for c in coins},
+      {c: None for c in coins},
+  )
+
+
+def save_state(pos, sl, entry, prev_close):
+  try:
+    with open(STATE_FILE, 'w') as f:
+      json.dump(
+          {
+              'pos': pos,
+              'sl': sl,
+              'entry': entry,
+              'prev_close': prev_close,
+          },
+          f,
+      )
+  except Exception as e:
+    print(f'⚠️ State Save Error: {e}', flush=True)
 
 
 def send_telegram_message(message):
-  """Sends push notification to user's Telegram"""
   url = f'https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage'
   payload = {'chat_id': TELEGRAM_CHAT_ID, 'text': message, 'parse_mode': 'HTML'}
   for attempt in range(3):
@@ -48,7 +86,7 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-def fetch_live_price():
+def fetch_btc_market_data():
   timestamp = int(time.time())
   url = f'{BASE_URL}/v2/tickers?t={timestamp}'
   headers = {
@@ -66,20 +104,38 @@ def fetch_live_price():
           if sym in ['BTC-USDT', 'BTC_USDT'] or (
               'BTC' in sym and 'USDT' in sym
           ):
-            price = (
-                ticker.get('ltp')
+            c_price = (
+                ticker.get('close')
                 or ticker.get('mark_price')
-                or ticker.get('close')
+                or ticker.get('ltp')
+                or ticker.get('spot_price')
             )
-            if price and float(price) > 50000:
-              return float(price), sym
+            h_price = (
+                ticker.get('high_24h')
+                or ticker.get('mark_high_24h')
+                or c_price
+            )
+            l_price = (
+                ticker.get('low_24h')
+                or ticker.get('mark_low_24h')
+                or c_price
+            )
+            o_price = ticker.get('open_24h') or c_price
+
+            if c_price and float(c_price) > 50000:
+              return {
+                  'symbol': 'BTC-USDT',
+                  'close': float(c_price),
+                  'high': float(h_price),
+                  'low': float(l_price),
+                  'open': float(o_price),
+              }
   except Exception as e:
     print(f'⚠️ Live Price Fetch Exception: {e}', flush=True)
-  return None, 'BTC-USDT'
+  return None
 
 
 def calculate_pivots(high_d, low_d, close_d):
-  # Standard Pivots (Up to R4 / S4)
   p_std = (high_d + low_d + close_d) / 3.0
   r1_std = (2 * p_std) - low_d
   s1_std = (2 * p_std) - high_d
@@ -87,10 +143,7 @@ def calculate_pivots(high_d, low_d, close_d):
   s2_std = p_std - (high_d - low_d)
   r3_std = high_d + 2 * (p_std - low_d)
   s3_std = high_d - 2 * (high_d - low_d)
-  r4_std = r3_std + (high_d - low_d)
-  s4_std = s3_std - (high_d - low_d)
 
-  # Fibonacci Pivots (Up to R4 / S4)
   rng = high_d - low_d
   p_fib = p_std
   r1_fib = p_fib + (rng * 0.382)
@@ -99,136 +152,158 @@ def calculate_pivots(high_d, low_d, close_d):
   s2_fib = p_fib - (rng * 0.618)
   r3_fib = p_fib + (rng * 1.000)
   s3_fib = p_fib - (rng * 1.000)
-  r4_fib = p_fib + (rng * 1.272)
-  s4_fib = p_fib - (rng * 1.272)
 
-  return {
-      'pivot': p_std,
-      'supports': [s1_fib, s2_fib, s3_fib, s4_fib, s1_std, s2_std, s3_std, s4_std],
-      'resistances': [
-          r1_fib,
-          r2_fib,
-          r3_fib,
-          r4_fib,
-          r1_std,
-          r2_std,
-          r3_std,
-          r4_std,
-      ],
-  }
+  supports = [s1_fib, s2_fib, s3_fib, s1_std, s2_std, s3_std]
+  resistances = [r1_fib, r2_fib, r3_fib, r1_std, r2_std, r3_std]
+  return supports, resistances
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (4-Level Pivots Engine) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Exact Pine Logic) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> (4-Level Pivots Engine) Started!'
+      '🚀 <b>KK Signal System V2</b> Started with Exact Pine Logic Engine!'
   )
 
-  pos = 0
-  sl = None
+  pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
+  active_sym = 'BTC-USDT'
+
+  pos = pos_dict.get(active_sym, 0)
+  sl = sl_dict.get(active_sym, None)
+  entryPrice = entry_dict.get(active_sym, None)
+  prev_close = last_close_dict.get(active_sym, None)
 
   while True:
     try:
-      live_price, active_sym = fetch_live_price()
+      market_info = fetch_btc_market_data()
+      if market_info:
+        c_close = market_info['close']
+        c_high = market_info['high']
+        c_low = market_info['low']
+        c_open = market_info['open']
 
-      if live_price:
-        c_high = live_price + 250
-        c_low = live_price - 250
-        p_close = live_price - 10
+        if prev_close is None:
+          prev_close = c_close
+          last_close_dict[active_sym] = c_close
+          continue
 
-        pivots = calculate_pivots(c_high, c_low, p_close)
+        # Pivots calculation based on 24h high, low, close
+        supports, resistances = calculate_pivots(c_high, c_low, c_close)
 
-        # 4 सपोर्ट्स आणि रेजिस्टेंस लेव्हल्स चेक करणे
-        crossover_support = any(live_price >= s for s in pivots['supports'])
-        crossunder_resist = any(live_price <= r for r in pivots['resistances'])
+        isGreen = c_close > c_open
+        isRed = c_close < c_open
 
-        raw_buy = live_price > p_close and crossover_support
-        raw_sell = live_price < p_close and crossunder_resist
+        # Pine Script मधील Touch किंवा Crossover अटी हूबेहूब लागू केल्या आहेत
+        crossover_supp = any(
+            (prev_c <= s and c_close > s) for s in supports
+        ) or any((c_low <= s and c_close > s) for s in supports)
+        crossunder_resist = any(
+            (prev_c >= r and c_close < r) for r in resistances
+        ) or any((c_high >= r and c_close < r) for r in resistances)
 
-        if pos == 0:
-          if raw_buy:
-            pos = 1
-            sl = round(live_price - 150, 2)
-            entry = round(live_price, 2)
-            risk = abs(entry - sl)
+        rawBuy = isGreen and crossover_supp
+        rawSell = isRed and crossunder_resist
 
-            t1 = round(entry + (1 * risk), 2)
-            t2 = round(entry + (2 * risk), 2)
-            t3 = round(entry + (3 * risk), 2)
-            t4 = round(entry + (4 * risk), 2)
-            t5 = round(entry + (5 * risk), 2)
+        # Stop Loss Hit तपासा
+        hitSL = sl is not None and (
+            (pos == 1 and c_low <= sl) or (pos == -1 and c_high >= sl)
+        )
 
-            msg = (
-                f'🟢 <b>BUY SIGNAL GENERATED! (4-Level Pivots)</b>\nSymbol:'
-                f' <b>{active_sym}</b>\nStatus: <b>LONG</b>\n━━━━━━━━━━━━━━━━━━━━\n📍'
-                f' <b>Entry Price:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b>'
-                f' <code>{sl}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯 <b>Target 1:1</b>'
-                f' ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b> ➜'
-                f' <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
-                f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
-                f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
+        curPos = 0 if hitSL else pos
+        curSl = None if hitSL else sl
+        curEntry = None if hitSL else entryPrice
+
+        if hitSL:
+          if pos == 1:
+            send_telegram_message(
+                f'❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol:'
+                f' <b>{active_sym}</b>\nPrice: <code>{c_close}</code>'
             )
-            print(f'BUY Signal generated at Price: {entry}', flush=True)
-            send_telegram_message(msg)
-
-          elif raw_sell:
-            pos = -1
-            sl = round(live_price + 150, 2)
-            entry = round(live_price, 2)
-            risk = abs(sl - entry)
-
-            t1 = round(entry - (1 * risk), 2)
-            t2 = round(entry - (2 * risk), 2)
-            t3 = round(entry - (3 * risk), 2)
-            t4 = round(entry - (4 * risk), 2)
-            t5 = round(entry - (5 * risk), 2)
-
-            msg = (
-                f'🔴 <b>SELL SIGNAL GENERATED! (4-Level Pivots)</b>\nSymbol:'
-                f' <b>{active_sym}</b>\nStatus: <b>SHORT</b>\n━━━━━━━━━━━━━━━━━━━━\n📍'
-                f' <b>Entry Price:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b>'
-                f' <code>{sl}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯 <b>Target 1:1</b>'
-                f' ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b> ➜'
-                f' <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
-                f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
-                f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
+          else:
+            send_telegram_message(
+                f'❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol:'
+                f' <b>{active_sym}</b>\nPrice: <code>{c_close}</code>'
             )
-            print(f'SELL Signal generated at Price: {entry}', flush=True)
-            send_telegram_message(msg)
+          print(f'Stop Loss Hit at Price: {c_close}', flush=True)
 
-        elif pos == 1 and live_price <= sl:
+        # Position Flipping Logic (Pine Script प्रमाणे)
+        buyCond = (curPos == 0 or curPos == -1) and rawBuy and not hitSL
+        sellCond = (curPos == 0 or curPos == 1) and rawSell and not hitSL
+
+        new_pos = curPos
+        if buyCond:
+          new_pos = 1
+        elif sellCond:
+          new_pos = -1
+
+        new_sl = c_low if buyCond else (c_high if sellCond else curSl)
+        new_entry = c_close if (buyCond or sellCond) else curEntry
+
+        if buyCond:
+          risk = abs(new_entry - new_sl)
+          t1 = round(new_entry + (risk * 1.0), 2)
+          t2 = round(new_entry + (risk * 2.0), 2)
+          t3 = round(new_entry + (risk * 3.0), 2)
+          t4 = round(new_entry + (risk * 4.0), 2)
+          t5 = round(new_entry + (risk * 5.0), 2)
+
           msg = (
-              '❌ <b>STOP LOSS HIT (LONG)!</b>\nSymbol:'
-              f' {active_sym}\nPrice: <code>{live_price}</code>'
+              f'🟢 <b>BUY SIGNAL GENERATED!</b>\nSymbol:'
+              f' <b>{active_sym}</b>\nStatus: <b>LONG</b>\n━━━━━━━━━━━━━━━━━━━━\n📍'
+              f' <b>Entry Price:</b> <code>{new_entry}</code>\n🛑 <b>Stop Loss'
+              f' (Low):</b> <code>{new_sl}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯'
+              f' <b>Target 1:1</b> ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b>'
+              f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
+              f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
+              f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
           )
-          print(f'SL Hit at Price: {live_price}', flush=True)
+          print(f'BUY Signal generated at Price: {new_entry}', flush=True)
           send_telegram_message(msg)
-          pos, sl = 0, None
 
-        elif pos == -1 and live_price >= sl:
+        elif sellCond:
+          risk = abs(new_entry - new_sl)
+          t1 = round(new_entry - (risk * 1.0), 2)
+          t2 = round(new_entry - (risk * 2.0), 2)
+          t3 = round(new_entry - (risk * 3.0), 2)
+          t4 = round(new_entry - (risk * 4.0), 2)
+          t5 = round(new_entry - (risk * 5.0), 2)
+
           msg = (
-              '❌ <b>STOP LOSS HIT (SHORT)!</b>\nSymbol:'
-              f' {active_sym}\nPrice: <code>{live_price}</code>'
+              f'🔴 <b>SELL SIGNAL GENERATED!</b>\nSymbol:'
+              f' <b>{active_sym}</b>\nStatus: <b>SHORT</b>\n━━━━━━━━━━━━━━━━━━━━\n📍'
+              f' <b>Entry Price:</b> <code>{new_entry}</code>\n🛑 <b>Stop Loss'
+              f' (High):</b> <code>{new_sl}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯'
+              f' <b>Target 1:1</b> ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b>'
+              f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
+              f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
+              f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
           )
-          print(f'SL Hit at Price: {live_price}', flush=True)
+          print(f'SELL Signal generated at Price: {new_entry}', flush=True)
           send_telegram_message(msg)
-          pos, sl = 0, None
 
-        status = (
-            'LONG'
-            if pos == 1
-            else ('SHORT' if pos == -1 else 'NEUTRAL')
+        # State update
+        pos = new_pos
+        sl = new_sl
+        entryPrice = new_entry
+        prev_c = c_close
+
+        pos_dict[active_sym] = pos
+        sl_dict[active_sym] = sl
+        entry_dict[active_sym] = entryPrice
+        last_close_dict[active_sym] = prev_c
+        save_state(pos_dict, sl_dict, entry_dict, last_close_dict)
+
+        status_str = (
+            'LONG' if pos == 1 else ('SHORT' if pos == -1 else 'NEUTRAL')
         )
         print(
-            f'[1-Min Scan] Symbol: {active_sym} | Price: {live_price} | Status:'
-            f' {status}',
+            f'[1-Min Scan] Symbol: {active_sym} | Price: {c_close} | Status:'
+            f' {status_str}',
             flush=True,
         )
       else:
         print('⚠️ Waiting for live price...', flush=True)
 
       print('----------------------------------------', flush=True)
-
       sleep_time = 60 - (time.time() % 60)
       time.sleep(sleep_time)
 
@@ -240,4 +315,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-    
+  

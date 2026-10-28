@@ -3,22 +3,23 @@ from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
-BASE_URL = "https://api.delta.exchange"  # Global API
+# Delta India API (तुझ्या ॲपशी मॅच होण्यासाठी)
+BASE_URL = "https://api.india.delta.exchange" 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
 STATE_FILE         = "trade_state.json"
 
-# Delta Exchange Global Perpetual Symbols (BTCUSDT, ETHUSDT)
-SYMBOLS            = ["BTCUSDT", "ETHUSDT"]
-CANDLE_RESOLUTION  = "5m"      # 🔴 5-Minute Timeframe मध्ये बदलले आहे
+# Delta India Perpetual Symbols
+SYMBOLS            = ["BTCUSD", "ETHUSD"] 
+CANDLE_RESOLUTION  = "5m"      # 5-Minute Timeframe
 LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
-SL_BUFFER_PCT      = 0.0       # 0 = SL on Bar Low/High (तू 0.1 किंवा 0.2 सुद्धा करू शकतोस)
+SL_BUFFER_PCT      = 0.0       # 0 = SL on Bar Low/High 
 RESET_ON_NEW_DAY   = True      
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
-BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300) # 5m साठी 300 सेकंद
+BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300)
 
 # ============ WEB SERVER (For Render) ============
 class SimpleHandler(BaseHTTPRequestHandler):
@@ -78,6 +79,19 @@ def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     except Exception as e:
         print(f"Candle Fetch Error ({symbol} {resolution}): {e}", flush=True)
     return []
+
+# 🔴 NEW: LIVE PRICE FETCH (ॲपसारखी लाईव्ह किंमत मिळवण्यासाठी)
+def fetch_live_price(symbol):
+    url = f"{BASE_URL}/v2/tickers/{symbol}"
+    try:
+        r = requests.get(url, timeout=10)
+        if r.status_code == 200:
+            data = r.json()
+            if data.get("success") and data.get("result"):
+                return float(data["result"]["close"]) 
+    except Exception:
+        pass
+    return None
 
 def fetch_prev_daily_ohlc(symbol):
     end, start = int(time.time()), int(time.time()) - 10*24*3600
@@ -145,7 +159,7 @@ def apply_buffer(sl, side):
 
 # ============ MAIN ENGINE ============
 def run_kk_signal_system():
-    print(f"🚀 KK Signal System V2 | {SYMBOLS} | TF: {CANDLE_RESOLUTION}", flush=True)
+    print(f"🚀 KK Signal System V2 | {SYMBOLS} | TF: {CANDLE_RESOLUTION} | India API", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2</b> Started | TF: {CANDLE_RESOLUTION}")
 
     pos, sl = load_state()
@@ -186,7 +200,9 @@ def run_kk_signal_system():
 
                 prev_bar, cur_bar = candles[-2], candles[-1]
                 bar_time   = int(cur_bar["time"])
-                live_price = float(cur_bar["close"])
+                
+                # 🔴 LIVE PRICE UPDATE: कँडलच्या क्लोज ऐवजी लाईव्ह प्राईस घेतली आहे
+                live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
                 # Check SL Hit intrabar
                 if pos[sym] != 0 and sl[sym] is not None:
@@ -207,7 +223,7 @@ def run_kk_signal_system():
                 # Process only once per closed bar
                 if last_bar.get(sym) == bar_time:
                     status = "LONG" if pos[sym]==1 else ("SHORT" if pos[sym]==-1 else "NEUTRAL")
-                    print(f"[{sym}] {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
+                    print(f"[{sym}] Live Price: {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
                     continue
                 last_bar[sym] = bar_time
 
@@ -251,7 +267,7 @@ def run_kk_signal_system():
                             save_state(pos, sl)
 
                 status = "LONG" if pos[sym]==1 else ("SHORT" if pos[sym]==-1 else "NEUTRAL")
-                print(f"[{sym}] {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
+                print(f"[{sym}] Live Price: {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
 
             print("-"*40, flush=True)
             # Sleep till the next 5-minute candle closes + 3 seconds buffer

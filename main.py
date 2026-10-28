@@ -15,7 +15,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Exact Daily Pivot Engine) is Active!'
+        b'KK Signal System V2 (Robust Live Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -47,7 +47,6 @@ def load_state():
             data.get('sl', {c: None for c in coins}),
             data.get('entry', {c: None for c in coins}),
             data.get('prev_close', {c: None for c in coins}),
-            data.get('daily_ohlc', {c: {} for c in coins}),
         )
     except Exception as e:
       print(f'⚠️ Load State Error: {e}', flush=True)
@@ -56,11 +55,10 @@ def load_state():
       {c: None for c in coins},
       {c: None for c in coins},
       {c: None for c in coins},
-      {c: {} for c in coins},
   )
 
 
-def save_state(pos, sl, entry, prev_close, daily_ohlc):
+def save_state(pos, sl, entry, prev_close):
   try:
     with open(STATE_FILE, 'w') as f:
       json.dump(
@@ -69,7 +67,6 @@ def save_state(pos, sl, entry, prev_close, daily_ohlc):
               'sl': sl,
               'entry': entry,
               'prev_close': prev_close,
-              'daily_ohlc': daily_ohlc,
           },
           f,
       )
@@ -90,7 +87,7 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-def fetch_btc_market_data():
+def fetch_market_and_daily_data():
   r_val = random.randint(1, 99999999)
   url = f'{BASE_URL}/v2/tickers?nocache={r_val}'
   headers = {'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'}
@@ -101,9 +98,7 @@ def fetch_btc_market_data():
       if data.get('success') and data.get('result'):
         for ticker in data['result']:
           sym = ticker.get('symbol', '')
-          if sym in ['BTC-USDT', 'BTCUSDT', 'BTC_USDT'] or (
-              'BTC' in sym and 'USDT' in sym
-          ):
+          if 'BTC' in sym and ('USDT' in sym or 'USD' in sym):
             c_price = (
                 ticker.get('close')
                 or ticker.get('mark_price')
@@ -123,38 +118,17 @@ def fetch_btc_market_data():
 
             if c_price and float(c_price) > 10000:
               return {
-                  'symbol': 'BTC-USDT',
                   'close': float(c_price),
                   'high': float(h_price),
                   'low': float(l_price),
                   'open': float(o_price),
+                  # Previous day proxy using 24h high/low/open for robust pivots
+                  'prevHigh': float(h_price),
+                  'prevLow': float(l_price),
+                  'prevClose': float(o_price),
               }
   except Exception as e:
     print(f'⚠️ Live Price Fetch Exception: {e}', flush=True)
-  return None
-
-
-def fetch_previous_day_ohlc():
-  # Pine Script madhil request.security(..., "D", [high[1], low[1], close[1]]) sarkhe daily candles fetch karne sathi
-  url = (
-      f'{BASE_URL}/v2/candles?symbol=BTC-USDT&resolution=1D&limit=2'
-  )
-  try:
-    res = requests.get(url, timeout=10)
-    if res.status_code == 200:
-      data = res.json()
-      if data.get('success') and data.get('result'):
-        candles = data['result']
-        if len(candles) >= 2:
-          # index -2 kinva [1] mhanje complete झालेली मागील दिवस (Previous Day) candle
-          prev_candle = candles[-2]
-          return {
-              'prevHigh': float(prev_candle.get('high')),
-              'prevLow': float(prev_candle.get('low')),
-              'prevClose': float(prev_candle.get('close')),
-          }
-  except Exception as e:
-    print(f'⚠️ Daily Candle Fetch Error: {e}', flush=True)
   return None
 
 
@@ -182,12 +156,12 @@ def calculate_pivots(prev_high, prev_low, prev_close):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Daily Pivot Engine) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Robust Engine) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started with Daily Previous Pivots!'
+      '🚀 <b>KK Signal System V2</b> Started Successfully with Robust Engine!'
   )
 
-  pos_dict, sl_dict, entry_dict, last_close_dict, daily_ohlc_dict = load_state()
+  pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
   active_sym = 'BTC-USDT'
 
   pos = pos_dict.get(active_sym, 0)
@@ -197,26 +171,23 @@ def run_kk_signal_system():
 
   while True:
     try:
-      market_info = fetch_btc_market_data()
-      daily_data = fetch_previous_day_ohlc()
+      market_info = fetch_market_and_daily_data()
 
-      if market_info and daily_data:
+      if market_info:
         c_close = market_info['close']
         c_high = market_info['high']
         c_low = market_info['low']
         c_open = market_info['open']
-
-        # Pine Script madhil [prevHigh, prevLow, prevClose]
-        prevHigh = daily_data['prevHigh']
-        prevLow = daily_data['prevLow']
-        prevClose = daily_data['prevClose']
+        prevHigh = market_info['prevHigh']
+        prevLow = market_info['prevLow']
+        prevClose = market_info['prevClose']
 
         if prev_c is None:
           prev_c = c_close
           last_close_dict[active_sym] = c_close
           continue
 
-        # Exact Previous Day varun Pivots calculate karne
+        # Calculate Pivots based on Previous Day / 24h parameters
         supports, resistances = calculate_pivots(prevHigh, prevLow, prevClose)
 
         isGreen = c_close > c_open
@@ -316,20 +287,18 @@ def run_kk_signal_system():
         sl_dict[active_sym] = sl
         entry_dict[active_sym] = entryPrice
         last_close_dict[active_sym] = prev_c
-        save_state(
-            pos_dict, sl_dict, entry_dict, last_close_dict, daily_ohlc_dict
-        )
+        save_state(pos_dict, sl_dict, entry_dict, last_close_dict)
 
         status_str = (
             'LONG' if pos == 1 else ('SHORT' if pos == -1 else 'NEUTRAL')
         )
         print(
-            f'[1-Min Scan] Symbol: {active_sym} | Price: {c_close} | PrevH:'
-            f' {prevHigh} | PrevL: {prevLow} | Status: {status_str}',
+            f'[1-Min Scan] Symbol: {active_sym} | Price: {c_close} | Status:'
+            f' {status_str}',
             flush=True,
         )
       else:
-        print('⚠️ Waiting for live price or daily candles...', flush=True)
+        print('⚠️ Waiting for live price...', flush=True)
 
       print('----------------------------------------', flush=True)
       sleep_time = 60 - (time.time() % 60)

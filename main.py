@@ -82,8 +82,14 @@ def send_telegram_message(message):
 
 
 def get_btc_live_price():
-  url = f"{BASE_URL}/v2/tickers"
-  headers = {"User-Agent": "Mozilla/5.0"}
+  # Timestamp add kelyamule Cloudflare caching bypass hoil ani 100% navin live price yeil
+  ts = int(time.time() * 1000)
+  url = f"{BASE_URL}/v2/tickers?_t={ts}"
+  headers = {
+      "User-Agent": "Mozilla/5.0",
+      "Cache-Control": "no-cache",
+      "Pragma": "no-cache",
+  }
   try:
     response = requests.get(url, headers=headers, timeout=10)
     response.raise_for_status()
@@ -291,4 +297,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-      
+  

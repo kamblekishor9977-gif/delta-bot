@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 import json
 import os
-import random
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -15,7 +14,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Live Price Fixed Engine) is Active & Running!'
+        b'KK Signal System V2 (Binance Live Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -27,8 +26,6 @@ def run_web_server():
   server = HTTPServer(('0.0.0.0', port), SimpleHandler)
   server.serve_forever()
 
-
-BASE_URL = 'https://api.delta.exchange'
 
 # Telegram Bot Credentials
 TELEGRAM_BOT_TOKEN = '8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY'
@@ -88,53 +85,26 @@ def send_telegram_message(message):
 
 
 def fetch_btc_market_data():
-  # Delta exchange live price fetching using session to avoid caching
-  session = requests.Session()
-  r_val = random.randint(1, 99999999)
-  url = f'{BASE_URL}/v2/tickers?nocache={r_val}'
-  headers = {
-      'User-Agent': (
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-      ),
-      'Accept': 'application/json',
-      'Cache-Control': 'no-cache',
-  }
+  # Binance Public API ensures 100% real-time non-cached live price
+  url = 'https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT'
+  headers = {'User-Agent': 'Mozilla/5.0'}
   try:
-    res = session.get(url, headers=headers, timeout=10)
+    res = requests.get(url, headers=headers, timeout=10)
     if res.status_code == 200:
       data = res.json()
-      if data.get('success') and data.get('result'):
-        for ticker in data['result']:
-          sym = ticker.get('symbol', '') or ticker.get(
-              'contract_symbol', ''
-          )
-          if 'BTC' in sym and ('USDT' in sym or 'USD' in sym):
-            c_price = (
-                ticker.get('close')
-                or ticker.get('mark_price')
-                or ticker.get('ltp')
-                or ticker.get('spot_price')
-            )
-            h_price = (
-                ticker.get('high_24h')
-                or ticker.get('mark_high_24h')
-                or c_price
-            )
-            l_price = (
-                ticker.get('low_24h')
-                or ticker.get('mark_low_24h')
-                or c_price
-            )
-            o_price = ticker.get('open_24h') or c_price
+      c_price = float(data.get('lastPrice', 0))
+      h_price = float(data.get('highPrice', 0))
+      l_price = float(data.get('lowPrice', 0))
+      o_price = float(data.get('openPrice', 0))
 
-            if c_price and float(c_price) > 10000:
-              return {
-                  'symbol': 'BTC-USDT',
-                  'close': float(c_price),
-                  'high': float(h_price),
-                  'low': float(l_price),
-                  'open': float(o_price),
-              }
+      if c_price > 10000:
+        return {
+            'symbol': 'BTC-USDT',
+            'close': c_price,
+            'high': h_price,
+            'low': l_price,
+            'open': o_price,
+        }
   except Exception as e:
     print(f'⚠️ Live Price Fetch Exception: {e}', flush=True)
   return None
@@ -164,9 +134,9 @@ def calculate_pivots(high_d, low_d, close_d):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Live Price Fixed Engine) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Binance Live Engine) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started with Live Price Fixed Engine!'
+      '🚀 <b>KK Signal System V2</b> Started with Binance Live Engine!'
   )
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
@@ -315,4 +285,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-      
+  

@@ -14,7 +14,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Exact Pine Logic Engine) is Active & Running!'
+        b'KK Signal System V2 (Fixed Logic Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -159,9 +159,9 @@ def calculate_pivots(high_d, low_d, close_d):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Exact Pine Logic) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Fixed Logic) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started with Exact Pine Logic Engine!'
+      '🚀 <b>KK Signal System V2</b> Started Successfully with Fixed Logic!'
   )
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
@@ -170,7 +170,7 @@ def run_kk_signal_system():
   pos = pos_dict.get(active_sym, 0)
   sl = sl_dict.get(active_sym, None)
   entryPrice = entry_dict.get(active_sym, None)
-  prev_close = last_close_dict.get(active_sym, None)
+  prev_c = last_close_dict.get(active_sym, None)
 
   while True:
     try:
@@ -181,18 +181,17 @@ def run_kk_signal_system():
         c_low = market_info['low']
         c_open = market_info['open']
 
-        if prev_close is None:
-          prev_close = c_close
+        if prev_c is None:
+          prev_c = c_close
           last_close_dict[active_sym] = c_close
           continue
 
-        # Pivots calculation based on 24h high, low, close
         supports, resistances = calculate_pivots(c_high, c_low, c_close)
 
         isGreen = c_close > c_open
         isRed = c_close < c_open
 
-        # Pine Script मधील Touch किंवा Crossover अटी हूबेहूब लागू केल्या आहेत
+        # Fixed variable scope for prev_c
         crossover_supp = any(
             (prev_c <= s and c_close > s) for s in supports
         ) or any((c_low <= s and c_close > s) for s in supports)
@@ -203,7 +202,6 @@ def run_kk_signal_system():
         rawBuy = isGreen and crossover_supp
         rawSell = isRed and crossunder_resist
 
-        # Stop Loss Hit तपासा
         hitSL = sl is not None and (
             (pos == 1 and c_low <= sl) or (pos == -1 and c_high >= sl)
         )
@@ -225,7 +223,6 @@ def run_kk_signal_system():
             )
           print(f'Stop Loss Hit at Price: {c_close}', flush=True)
 
-        # Position Flipping Logic (Pine Script प्रमाणे)
         buyCond = (curPos == 0 or curPos == -1) and rawBuy and not hitSL
         sellCond = (curPos == 0 or curPos == 1) and rawSell and not hitSL
 
@@ -280,11 +277,10 @@ def run_kk_signal_system():
           print(f'SELL Signal generated at Price: {new_entry}', flush=True)
           send_telegram_message(msg)
 
-        # State update
         pos = new_pos
         sl = new_sl
         entryPrice = new_entry
-        prev_c = c_close
+        prev_c = c_close  # Update prev_c correctly
 
         pos_dict[active_sym] = pos
         sl_dict[active_sym] = sl

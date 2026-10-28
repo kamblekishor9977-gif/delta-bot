@@ -3,23 +3,24 @@ from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
-BASE_URL = "https://api.delta.exchange"
+BASE_URL = "https://api.delta.exchange"  # Global API
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
 STATE_FILE         = "trade_state.json"
 
-SYMBOLS            = ["BTCUSD", "ETHUSD"]  # Delta perpetual symbols
-CANDLE_RESOLUTION  = "15m"     # 1m / 5m / 15m / 1h — तुझ्या choice नुसार
+# Delta Exchange Global Perpetual Symbols (BTCUSDT, ETHUSDT)
+SYMBOLS            = ["BTCUSDT", "ETHUSDT"]
+CANDLE_RESOLUTION  = "5m"      # 🔴 5-Minute Timeframe मध्ये बदलले आहे
 LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
-SL_BUFFER_PCT      = 0.0       # 0 = pure Pine (SL = bar low/high), >0 = extra buffer
-RESET_ON_NEW_DAY   = True      # Pine ची isNewDay logic
+SL_BUFFER_PCT      = 0.0       # 0 = SL on Bar Low/High (तू 0.1 किंवा 0.2 सुद्धा करू शकतोस)
+RESET_ON_NEW_DAY   = True      
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
-BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 900)
+BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300) # 5m साठी 300 सेकंद
 
-# ============ WEB SERVER ============
+# ============ WEB SERVER (For Render) ============
 class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers()
@@ -30,7 +31,7 @@ def run_web_server():
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(('0.0.0.0', port), SimpleHandler).serve_forever()
 
-# ============ STATE ============
+# ============ STATE MANAGEMENT ============
 def load_state():
     if os.path.exists(STATE_FILE):
         try:
@@ -57,14 +58,23 @@ def send_telegram_message(msg):
             print(f"Telegram Retry ({i+1}/3): {e}", flush=True); time.sleep(2)
 
 # ============ DATA FETCH ============
-def fetch_candles(symbol, resolution, start_ts, end_ts):
+def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     url = f"{BASE_URL}/v2/history/candles"
-    params = {"resolution": resolution, "symbol": symbol,
-              "start": start_ts, "end": end_ts}
+    params = {
+        "resolution": resolution,
+        "symbol": symbol,
+        "start": start_ts,
+        "end": end_ts,
+        "limit": limit
+    }
     try:
         r = requests.get(url, params=params, timeout=15)
         if r.status_code == 200:
-            return r.json().get("result", []) or []
+            data = r.json()
+            return data.get("result", []) or []
+        else:
+            print(f"API Error {symbol}: {r.status_code} - {r.text[:100]}", flush=True)
+            return []
     except Exception as e:
         print(f"Candle Fetch Error ({symbol} {resolution}): {e}", flush=True)
     return []
@@ -73,7 +83,7 @@ def fetch_prev_daily_ohlc(symbol):
     end, start = int(time.time()), int(time.time()) - 10*24*3600
     c = fetch_candles(symbol, "1d", start, end)
     if len(c) >= 2:
-        p = c[-2]  # previous completed day (like Pine high[1])
+        p = c[-2]  
         return {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
     return None
 
@@ -84,7 +94,7 @@ def fetch_recent_closed(symbol):
     candles = fetch_candles(symbol, CANDLE_RESOLUTION, start, end)
     return [c for c in candles if int(c["time"]) + BAR_SECONDS <= now]
 
-# ============ PIVOTS (matches Pine exactly) ============
+# ============ PIVOT LOGIC ============
 def calculate_pivots(h, l, c):
     p_std  = (h + l + c) / 3.0
     r1_std = (2 * p_std) - l
@@ -92,7 +102,7 @@ def calculate_pivots(h, l, c):
     r2_std = p_std + (h - l)
     s2_std = p_std - (h - l)
     r3_std = h + 2 * (p_std - l)
-    s3_std = h - 2 * (h - l)          # 🔴 Pine मध्ये असंच आहे
+    s3_std = h - 2 * (h - l)
 
     rng = h - l
     p_fib  = p_std
@@ -108,7 +118,7 @@ def calculate_pivots(h, l, c):
             "p_fib":p_fib,"r1_fib":r1_fib,"s1_fib":s1_fib,
             "r2_fib":r2_fib,"s2_fib":s2_fib,"r3_fib":r3_fib,"s3_fib":s3_fib}
 
-# ============ SIGNAL LOGIC (Pine crossover + touch) ============
+# ============ SIGNAL LOGIC ============
 def check_signal(prev, cur, piv):
     pc  = float(prev["close"])
     o   = float(cur["open"]);  hi = float(cur["high"])
@@ -133,22 +143,22 @@ def apply_buffer(sl, side):
     if SL_BUFFER_PCT <= 0: return sl
     return sl*(1-SL_BUFFER_PCT/100) if side=="BUY" else sl*(1+SL_BUFFER_PCT/100)
 
-# ============ MAIN ============
+# ============ MAIN ENGINE ============
 def run_kk_signal_system():
     print(f"🚀 KK Signal System V2 | {SYMBOLS} | TF: {CANDLE_RESOLUTION}", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2</b> Started | TF: {CANDLE_RESOLUTION}")
 
     pos, sl = load_state()
     entry_map    = {s: None for s in SYMBOLS}
-    pivots_cache = {}   # symbol -> {"date":str,"pivots":dict}
-    last_bar     = {}   # symbol -> last processed bar time
+    pivots_cache = {}   
+    last_bar     = {}   
     last_day     = None
 
     while True:
         try:
             today = datetime.now(timezone.utc).date()
 
-            # ---- New Day Reset (Pine isNewDay) ----
+            # New Day Reset
             if RESET_ON_NEW_DAY and last_day and today != last_day:
                 for s in SYMBOLS:
                     pos[s], sl[s], entry_map[s] = 0, None, None
@@ -158,25 +168,27 @@ def run_kk_signal_system():
             last_day = today
 
             for sym in SYMBOLS:
-                # ---- Pivots (cached per day) ----
+                # Get Pivots (Cache per day)
                 ds = today.isoformat()
                 if not pivots_cache.get(sym) or pivots_cache[sym]["date"] != ds:
                     d = fetch_prev_daily_ohlc(sym)
                     if not d:
-                        print(f"[{sym}] No daily data", flush=True); continue
-                    pivots_cache[sym] = {"date": ds,
-                                         "pivots": calculate_pivots(d["high"], d["low"], d["close"])}
+                        print(f"[{sym}] No daily data (Check API or Symbol)", flush=True); 
+                        continue
+                    pivots_cache[sym] = {"date": ds, "pivots": calculate_pivots(d["high"], d["low"], d["close"])}
                 piv = pivots_cache[sym]["pivots"]
 
+                # Get Recent Candles
                 candles = fetch_recent_closed(sym)
                 if len(candles) < 2:
-                    print(f"[{sym}] Not enough candles", flush=True); continue
+                    print(f"[{sym}] Not enough candles", flush=True); 
+                    continue
 
                 prev_bar, cur_bar = candles[-2], candles[-1]
                 bar_time   = int(cur_bar["time"])
                 live_price = float(cur_bar["close"])
 
-                # ---- SL Hit check (intrabar) ----
+                # Check SL Hit intrabar
                 if pos[sym] != 0 and sl[sym] is not None:
                     lo_b, hi_b = float(cur_bar["low"]), float(cur_bar["high"])
                     hit = (pos[sym]==1 and lo_b<=sl[sym]) or (pos[sym]==-1 and hi_b>=sl[sym])
@@ -189,15 +201,17 @@ def run_kk_signal_system():
                             f"Trigger Price: <code>{lo_b if pos[sym]==1 else hi_b}</code>")
                         print(f"❌ SL HIT {sym} {side} @ {sl[sym]}", flush=True)
                         pos[sym], sl[sym], entry_map[sym] = 0, None, None
-                        save_state(pos, sl); continue
+                        save_state(pos, sl)
+                        continue
 
-                # ---- Check signal once per closed bar ----
+                # Process only once per closed bar
                 if last_bar.get(sym) == bar_time:
                     status = "LONG" if pos[sym]==1 else ("SHORT" if pos[sym]==-1 else "NEUTRAL")
                     print(f"[{sym}] {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
                     continue
                 last_bar[sym] = bar_time
 
+                # Check for Signal
                 sig = check_signal(prev_bar, cur_bar, piv)
 
                 if sig:
@@ -240,7 +254,7 @@ def run_kk_signal_system():
                 print(f"[{sym}] {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
 
             print("-"*40, flush=True)
-            # Wait till next bar close + 3s buffer
+            # Sleep till the next 5-minute candle closes + 3 seconds buffer
             time.sleep(BAR_SECONDS - (time.time() % BAR_SECONDS) + 3)
 
         except Exception as e:

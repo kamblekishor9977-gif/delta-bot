@@ -4,8 +4,9 @@ import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import ccxt
 import requests
+
+BASE_URL = 'https://api.delta.exchange'
 
 
 class SimpleHandler(BaseHTTPRequestHandler):
@@ -14,7 +15,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (CCXT Real-Time Engine) is Active & Running!'
+        b'KK Signal System V2 (Perfect Price & Pivot Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -31,14 +32,6 @@ def run_web_server():
 TELEGRAM_BOT_TOKEN = '8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY'
 TELEGRAM_CHAT_ID = '752964344'
 STATE_FILE = 'trade_state.json'
-
-# Initialize Delta Exchange via CCXT for un-cached real-time prices
-exchange = ccxt.delta(
-    {
-        'enableRateLimit': True,
-        'options': {'defaultType': 'swap'},
-    }
-)
 
 
 def load_state():
@@ -76,7 +69,7 @@ def save_state(pos, sl, entry, prev_close):
           f,
       )
   except Exception as e:
-    print(f'⚠️ State Save Error: {e}', flush=True)
+      print(f'⚠️ State Save Error: {e}', flush=True)
 
 
 def send_telegram_message(message):
@@ -92,29 +85,62 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-def fetch_ccxt_live_ticker():
+def get_btc_live_price():
+  url = f'{BASE_URL}/v2/tickers'
+  headers = {'User-Agent': 'Mozilla/5.0'}
+
   try:
-    # Fetching fresh un-cached ticker directly from Delta Exchange via CCXT
-    ticker = exchange.fetch_ticker('BTC/USDT:USDT')
-    if not ticker or 'last' not in ticker:
-      ticker = exchange.fetch_ticker('BTC/USDT')
+    response = requests.get(url, headers=headers, timeout=10)
+    response.raise_for_status()
 
-    c_price = float(ticker.get('last', 0))
-    h_price = float(ticker.get('high', c_price))
-    l_price = float(ticker.get('low', c_price))
-    o_price = float(ticker.get('open', c_price))
+    data = response.json()
 
-    if c_price > 10000:
-      return {
-          'symbol': 'BTC-USDT',
-          'close': c_price,
-          'high': h_price,
-          'low': l_price,
-          'open': o_price,
-          'prevClose': o_price,
-      }
+    if data.get('success') and data.get('result'):
+      for ticker in data['result']:
+        symbol = ticker.get('symbol', '')
+
+        if symbol in ['BTC-USDT', 'BTCUSDT'] or (
+            'BTC' in symbol and 'USDT' in symbol
+        ):
+          price = (
+              ticker.get('close')
+              or ticker.get('mark_price')
+              or ticker.get('spot_price')
+          )
+          # Proper 24h high, low and open handling to prevent false SL hits
+          high_p = (
+              ticker.get('high_24h')
+              or ticker.get('mark_high_24h')
+              or ticker.get('high')
+              or price
+          )
+          low_p = (
+              ticker.get('low_24h')
+              or ticker.get('mark_low_24h')
+              or ticker.get('low')
+              or price
+          )
+          open_p = (
+              ticker.get('open_24h') or ticker.get('open') or price
+          )
+
+          if price is not None:
+            c = float(price)
+            if c > 10000:
+              return {
+                  'symbol': 'BTC-USDT',
+                  'close': c,
+                  'high': float(high_p),
+                  'low': float(low_p),
+                  'open': float(open_p),
+                  'prevClose': float(open_p),
+              }
+
+    print('BTC price not found.')
+
   except Exception as e:
-    print(f'⚠️ CCXT Ticker Fetch Exception: {e}', flush=True)
+    print(f'Error fetching BTC price: {e}')
+
   return None
 
 
@@ -142,10 +168,8 @@ def calculate_pivots(prev_high, prev_low, prev_close):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (CCXT Real-Time Engine) - Active!', flush=True)
-  send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started with CCXT Real-Time Engine!'
-  )
+  print('🚀 KK Signal System V2 (Perfect Engine) - Active!', flush=True)
+  send_telegram_message('🚀 <b>KK Signal System V2</b> Started Successfully!')
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
   active_sym = 'BTC-USDT'
@@ -157,7 +181,7 @@ def run_kk_signal_system():
 
   while True:
     try:
-      market_info = fetch_ccxt_live_ticker()
+      market_info = get_btc_live_price()
 
       if market_info:
         c_close = market_info['close']
@@ -171,7 +195,7 @@ def run_kk_signal_system():
           last_close_dict[active_sym] = c_close
           continue
 
-        # Pivots Calculation using High, Low, Close
+        # Pivots Calculation
         supports, resistances = calculate_pivots(
             c_high, c_low, prevCloseVal
         )
@@ -298,4 +322,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-  
+                

@@ -11,7 +11,7 @@ STATE_FILE         = "trade_state.json"
 
 # Delta India Perpetual Symbols
 SYMBOLS            = ["BTCUSD", "ETHUSD"] 
-CANDLE_RESOLUTION  = "5m"      # 5-Minute Timeframe
+CANDLE_RESOLUTION  = "1m"      # 5-Minute Timeframe
 LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
 SL_BUFFER_PCT      = 0.0       # 0 = SL on Bar Low/High 

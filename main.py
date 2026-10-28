@@ -43,7 +43,7 @@ def load_state():
             data.get("entry", {c: None for c in coins}),
             data.get("prev_close", {c: None for c in coins}),
         )
-    except Exception as e:
+    except Exception:
       pass
   return (
       {c: 0 for c in coins},
@@ -65,7 +65,7 @@ def save_state(pos, sl, entry, prev_close):
           },
           f,
       )
-  except Exception as e:
+  except Exception:
     pass
 
 
@@ -105,13 +105,8 @@ def get_btc_live_price():
             c = float(price)
             o = float(open_p)
             if c > 10000:
-              # Safe realistic high/low based closely around current price to prevent fake SL hits
-              h = c * 1.003
-              l = c * 0.997
-              print(
-                  f"📡 Fetched Live BTC Price: {c} (High: {h}, Low: {l})",
-                  flush=True,
-              )
+              h = c * 1.002
+              l = c * 0.998
               return {
                   "symbol": "BTC-USDT",
                   "close": c,
@@ -284,10 +279,7 @@ def run_kk_signal_system():
         status_str = (
             "LONG" if pos == 1 else ("SHORT" if pos == -1 else "NEUTRAL")
         )
-        print(
-            f"BTC-USDT Price: {c_close} | Status: {status_str}",
-            flush=True,
-        )
+        print(f"BTC-USDT Live Price: {c_close} | Status: {status_str}", flush=True)
 
       sleep_time = 60 - (time.time() % 60)
       time.sleep(sleep_time)
@@ -299,4 +291,4 @@ def run_kk_signal_system():
 if __name__ == "__main__":
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-  
+      

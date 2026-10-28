@@ -15,7 +15,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Robust Live Engine) is Active & Running!'
+        b'KK Signal System V2 (Delta Exchange Live Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -87,22 +87,34 @@ def send_telegram_message(message):
       time.sleep(2)
 
 
-def fetch_market_and_daily_data():
-  r_val = random.randint(1, 99999999)
-  url = f'{BASE_URL}/v2/tickers?nocache={r_val}'
-  headers = {'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'}
+def fetch_delta_market_data():
+  # Delta Exchange public ticker API with dynamic cache buster parameter
+  session = requests.Session()
+  r_val = random.randint(100000, 99999999)
+  url = f'{BASE_URL}/v2/tickers?_= {r_val}'
+  headers = {
+      'User-Agent': (
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      ),
+      'Accept': 'application/json',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+  }
   try:
-    res = requests.get(url, headers=headers, timeout=10)
+    res = session.get(url, headers=headers, timeout=10)
     if res.status_code == 200:
       data = res.json()
       if data.get('success') and data.get('result'):
         for ticker in data['result']:
           sym = ticker.get('symbol', '')
-          if 'BTC' in sym and ('USDT' in sym or 'USD' in sym):
+          if sym in ['BTC-USDT', 'BTCUSDT', 'BTC_USDT'] or (
+              'BTC' in sym and 'USDT' in sym
+          ):
             c_price = (
                 ticker.get('close')
                 or ticker.get('mark_price')
                 or ticker.get('ltp')
+                or ticker.get('spot_price')
             )
             h_price = (
                 ticker.get('high_24h')
@@ -118,17 +130,15 @@ def fetch_market_and_daily_data():
 
             if c_price and float(c_price) > 10000:
               return {
+                  'symbol': 'BTC-USDT',
                   'close': float(c_price),
                   'high': float(h_price),
                   'low': float(l_price),
                   'open': float(o_price),
-                  # Previous day proxy using 24h high/low/open for robust pivots
-                  'prevHigh': float(h_price),
-                  'prevLow': float(l_price),
                   'prevClose': float(o_price),
               }
   except Exception as e:
-    print(f'⚠️ Live Price Fetch Exception: {e}', flush=True)
+    print(f'⚠️ Delta Live Price Fetch Exception: {e}', flush=True)
   return None
 
 
@@ -156,9 +166,9 @@ def calculate_pivots(prev_high, prev_low, prev_close):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Robust Engine) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Delta Exchange Engine) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started Successfully with Robust Engine!'
+      '🚀 <b>KK Signal System V2</b> Started with Delta Exchange Engine!'
   )
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
@@ -171,24 +181,24 @@ def run_kk_signal_system():
 
   while True:
     try:
-      market_info = fetch_market_and_daily_data()
+      market_info = fetch_delta_market_data()
 
       if market_info:
         c_close = market_info['close']
         c_high = market_info['high']
         c_low = market_info['low']
         c_open = market_info['open']
-        prevHigh = market_info['prevHigh']
-        prevLow = market_info['prevLow']
-        prevClose = market_info['prevClose']
+        prevCloseVal = market_info['prevClose']
 
         if prev_c is None:
           prev_c = c_close
           last_close_dict[active_sym] = c_close
           continue
 
-        # Calculate Pivots based on Previous Day / 24h parameters
-        supports, resistances = calculate_pivots(prevHigh, prevLow, prevClose)
+        # Pivots Calculation using High, Low, Close
+        supports, resistances = calculate_pivots(
+            c_high, c_low, prevCloseVal
+        )
 
         isGreen = c_close > c_open
         isRed = c_close < c_open

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import json
 import os
+import random
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -14,7 +15,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V2 (Fixed Logic Engine) is Active & Running!'
+        b'KK Signal System V2 (Realtime Price Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -87,12 +88,14 @@ def send_telegram_message(message):
 
 
 def fetch_btc_market_data():
-  timestamp = int(time.time())
-  url = f'{BASE_URL}/v2/tickers?t={timestamp}'
+  r_val = random.randint(1, 1000000)
+  url = f'{BASE_URL}/v2/tickers?_=' + str(r_val)
   headers = {
       'User-Agent': 'Mozilla/5.0',
       'Accept': 'application/json',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
   }
   try:
     res = requests.get(url, headers=headers, timeout=10)
@@ -100,10 +103,10 @@ def fetch_btc_market_data():
       data = res.json()
       if data.get('success') and data.get('result'):
         for ticker in data['result']:
-          sym = ticker.get('symbol', '')
-          if sym in ['BTC-USDT', 'BTC_USDT'] or (
-              'BTC' in sym and 'USDT' in sym
-          ):
+          sym = ticker.get('symbol', '') or ticker.get(
+              'contract_symbol', ''
+          )
+          if 'BTC' in sym and ('USDT' in sym or 'USD' in sym):
             c_price = (
                 ticker.get('close')
                 or ticker.get('mark_price')
@@ -122,7 +125,7 @@ def fetch_btc_market_data():
             )
             o_price = ticker.get('open_24h') or c_price
 
-            if c_price and float(c_price) > 50000:
+            if c_price and float(c_price) > 10000:
               return {
                   'symbol': 'BTC-USDT',
                   'close': float(c_price),
@@ -159,9 +162,9 @@ def calculate_pivots(high_d, low_d, close_d):
 
 
 def run_kk_signal_system():
-  print('🚀 KK Signal System V2 (Fixed Logic) - Active!', flush=True)
+  print('🚀 KK Signal System V2 (Realtime Price Engine) - Active!', flush=True)
   send_telegram_message(
-      '🚀 <b>KK Signal System V2</b> Started Successfully with Fixed Logic!'
+      '🚀 <b>KK Signal System V2</b> Started with Realtime Price Engine!'
   )
 
   pos_dict, sl_dict, entry_dict, last_close_dict = load_state()
@@ -191,7 +194,6 @@ def run_kk_signal_system():
         isGreen = c_close > c_open
         isRed = c_close < c_open
 
-        # Fixed variable scope for prev_c
         crossover_supp = any(
             (prev_c <= s and c_close > s) for s in supports
         ) or any((c_low <= s and c_close > s) for s in supports)
@@ -249,9 +251,9 @@ def run_kk_signal_system():
               f' <b>Entry Price:</b> <code>{new_entry}</code>\n🛑 <b>Stop Loss'
               f' (Low):</b> <code>{new_sl}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯'
               f' <b>Target 1:1</b> ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b>'
-              f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
-              f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
-              f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
+              f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b>'
+              f' ➜ <code>{t3}</code>\n🎯 <b>Target 1:4</b>'
+              f' ➜ <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
           )
           print(f'BUY Signal generated at Price: {new_entry}', flush=True)
           send_telegram_message(msg)
@@ -270,9 +272,9 @@ def run_kk_signal_system():
               f' <b>Entry Price:</b> <code>{new_entry}</code>\n🛑 <b>Stop Loss'
               f' (High):</b> <code>{new_sl}</code>\n━━━━━━━━━━━━━━━━━━━━\n🎯'
               f' <b>Target 1:1</b> ➜ <code>{t1}</code>\n🎯 <b>Target 1:2</b>'
-              f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b> ➜'
-              f' <code>{t3}</code>\n🎯 <b>Target 1:4</b> ➜'
-              f' <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
+              f' ➜ <code>{t2}</code>\n🎯 <b>Target 1:3</b>'
+              f' ➜ <code>{t3}</code>\n🎯 <b>Target 1:4</b>'
+              f' ➜ <code>{t4}</code>\n🎯 <b>Target 1:5</b> ➜ <code>{t5}</code>'
           )
           print(f'SELL Signal generated at Price: {new_entry}', flush=True)
           send_telegram_message(msg)
@@ -280,7 +282,7 @@ def run_kk_signal_system():
         pos = new_pos
         sl = new_sl
         entryPrice = new_entry
-        prev_c = c_close  # Update prev_c correctly
+        prev_c = c_close
 
         pos_dict[active_sym] = pos
         sl_dict[active_sym] = sl
@@ -311,4 +313,4 @@ def run_kk_signal_system():
 if __name__ == '__main__':
   threading.Thread(target=run_web_server, daemon=True).start()
   run_kk_signal_system()
-  
+                

@@ -38,13 +38,14 @@ def load_state():
                 d = json.load(f)
                 return ({s: d.get("pos",{}).get(s,0) for s in SYMBOLS},
                         {s: d.get("sl",{}).get(s)    for s in SYMBOLS},
-                        d.get("last_bar", {}))
+                        d.get("last_bar", {}),
+                        d.get("last_pivot_date", None))
         except: pass
-    return {s:0 for s in SYMBOLS}, {s:None for s in SYMBOLS}, {}
+    return {s:0 for s in SYMBOLS}, {s:None for s in SYMBOLS}, {}, None
 
-def save_state(pos, sl, last_bar):
+def save_state(pos, sl, last_bar, last_pivot_date):
     try:
-        with open(STATE_FILE,"w") as f: json.dump({"pos":pos, "sl":sl, "last_bar":last_bar}, f)
+        with open(STATE_FILE,"w") as f: json.dump({"pos":pos, "sl":sl, "last_bar":last_bar, "last_pivot_date": last_pivot_date}, f)
     except Exception as e: print(f"State Save Error: {e}", flush=True)
 
 # ============ TELEGRAM ============
@@ -79,11 +80,17 @@ def fetch_live_price(symbol):
     except Exception: pass
     return None
 
+# 🔴 FIXED: आता फक्त कालची पूर्ण झालेली डेली कँडल घेतली जाईल (Pine Script सारखी)
 def fetch_prev_daily_ohlc(symbol):
-    end, start = int(time.time()), int(time.time()) - 10*24*3600
+    now_utc = datetime.now(timezone.utc)
+    start_of_today = int(now_utc.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    
+    end = start_of_today - 1  # आजच्या कँडलच्या १ सेकंद आधी थांबा
+    start = end - 10 * 24 * 3600 # मागचे १० दिवस
+    
     c = fetch_candles(symbol, "1d", start, end)
-    if len(c) >= 2:
-        p = c[-2]  
+    if len(c) >= 1:
+        p = c[-1]  # शेवटची कँडल = कालची पूर्ण झालेली कँडल
         return {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
     return None
 
@@ -102,7 +109,7 @@ def calculate_pivots(h, l, c):
     r2_std = p_std + (h - l)
     s2_std = p_std - (h - l)
     r3_std = h + 2 * (p_std - l)
-    s3_std = h - 2 * (h - l)
+    s3_std = h - 2 * (h - l)  # तुझ्या पाइन स्क्रिप्टमधला फॉर्म्युला
 
     rng = h - l
     p_fib  = p_std
@@ -113,7 +120,7 @@ def calculate_pivots(h, l, c):
     s2_fib = p_fib - rng * 0.618
     s3_fib = p_fib - rng * 1.000
 
-    return {"S1_Std":round(s1_std,2),"S2_Std":round(s2_std,2),"S3_Std":round(s3_std,2),
+    return {"P_Std":round(p_std,2),"S1_Std":round(s1_std,2),"S2_Std":round(s2_std,2),"S3_Std":round(s3_std,2),
             "R1_Std":round(r1_std,2),"R2_Std":round(r2_std,2),"R3_Std":round(r3_std,2),
             "S1_Fib":round(s1_fib,2),"S2_Fib":round(s2_fib,2),"S3_Fib":round(s3_fib,2),
             "R1_Fib":round(r1_fib,2),"R2_Fib":round(r2_fib,2),"R3_Fib":round(r3_fib,2)}
@@ -124,44 +131,37 @@ def send_pivot_levels(sym, piv):
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"🟡 <b>Fibonacci Pivots:</b>\n"
         f"R3: {piv['R3_Fib']} | R2: {piv['R2_Fib']} | R1: {piv['R1_Fib']}\n"
+        f"P: {piv['P_Std']}\n"
         f"S1: {piv['S1_Fib']} | S2: {piv['S2_Fib']} | S3: {piv['S3_Fib']}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"🔵 <b>Standard Pivots:</b>\n"
         f"R3: {piv['R3_Std']} | R2: {piv['R2_Std']} | R1: {piv['R1_Std']}\n"
+        f"P: {piv['P_Std']}\n"
         f"S1: {piv['S1_Std']} | S2: {piv['S2_Std']} | S3: {piv['S3_Std']}"
     )
     print(f"--- PIVOT LEVELS {sym} ---\n{msg}", flush=True)
     send_telegram_message(msg)
 
-# 🔴 THE NEW EXACT LOGIC YOU ASKED FOR 🔴
+# ============ SIGNAL LOGIC ============
 def check_signal(prev, cur, piv):
     pc  = float(prev["close"])
-    o   = float(cur["open"])
-    hi  = float(cur["high"])
-    lo  = float(cur["low"])
-    cl  = float(cur["close"])
+    o   = float(cur["open"]);  hi = float(cur["high"])
+    lo  = float(cur["low"]);   cl = float(cur["close"])
 
     is_green = cl > o
     is_red   = cl < o
 
-    # 1. SELL Logic (Bull Trap / Reversal)
-    # आधीची कँडल रेझिस्टन्सच्या वर क्लोज झाली आहे आणि आत्ताची कँडल लाल होऊन रेझिस्टन्सच्या खाली क्लोज झाली आहे.
-    if is_red:
-        for name, r in piv.items():
-            if "R" in name:
-                # prev closed above R (Breakout) AND current closed below R (Reversal)
-                if pc > r and cl < r:
-                    return "SELL", hi, cl, f"Bearish Reversal at {name} ({r})"
+    supports    = [piv["S1_Fib"],piv["S2_Fib"],piv["S3_Fib"], piv["S1_Std"],piv["S2_Std"],piv["S3_Std"]]
+    resistances = [piv["R1_Fib"],piv["R2_Fib"],piv["R3_Fib"], piv["R1_Std"],piv["R2_Std"],piv["R3_Std"]]
 
-    # 2. BUY Logic (Bear Trap / Reversal)
-    # आधीची कँडल सपोर्टच्या खाली क्लोज झाली आहे आणि आत्ताची कँडल हिरवी होऊन सपोर्टच्या वर क्लोज झाली आहे.
-    if is_green:
-        for name, s in piv.items():
-            if "S" in name:
-                # prev closed below S (Breakdown) AND current closed above S (Reversal)
-                if pc < s and cl > s:
-                    return "BUY", lo, cl, f"Bullish Reversal at {name} ({s})"
+    cross_support = any(pc < s and cl > s for s in supports)
+    cross_resist  = any(pc > r and cl < r for r in resistances)
 
+    raw_buy  = is_green and cross_support
+    raw_sell = is_red   and cross_resist
+
+    if raw_buy:  return "BUY",  lo, cl, "Green Candle + Crossover Support"
+    if raw_sell: return "SELL", hi, cl, "Red Candle + Crossunder Resistance"
     return None
 
 def apply_buffer(sl, side):
@@ -170,35 +170,39 @@ def apply_buffer(sl, side):
 
 # ============ MAIN ENGINE ============
 def run_kk_signal_system():
-    print(f"🚀 KK Signal System V2 | {SYMBOLS} | TF: {CANDLE_RESOLUTION} | 2-Candle Reversal Logic", flush=True)
-    send_telegram_message(f"🚀 <b>KK Signal System V2</b> Started | TF: {CANDLE_RESOLUTION}")
+    print(f"🚀 KK Signal System V2 | TF: {CANDLE_RESOLUTION} | Pine Script Exact Match", flush=True)
+    send_telegram_message(f"🚀 <b>KK Signal System V2</b> Started | Exact Pine Logic Match")
 
-    pos, sl, last_bar = load_state()
+    pos, sl, last_bar, last_pivot_date = load_state()
     entry_map    = {s: None for s in SYMBOLS}
     pivots_cache = {}   
-    last_day     = None
-
+    
     while True:
         try:
             today = datetime.now(timezone.utc).date()
+            ds = today.isoformat()
 
-            if RESET_ON_NEW_DAY and last_day and today != last_day:
+            # New Day Reset
+            if RESET_ON_NEW_DAY and last_pivot_date and ds != last_pivot_date:
                 for s in SYMBOLS:
                     pos[s], sl[s], entry_map[s] = 0, None, None
                 last_bar = {}
-                save_state(pos, sl, last_bar)
+                save_state(pos, sl, last_bar, ds)
                 print("🔁 New day → state reset", flush=True)
                 send_telegram_message("🔁 <b>New trading day — State Reset</b>")
-            last_day = today
+            
+            # पिव्होट्स फक्त एकदाच पाठवायचे (सर्व्हर रिस्टार्ट झाला तरी पुन्हा पाठवणार नाही)
+            if last_pivot_date != ds:
+                last_pivot_date = ds
+                save_state(pos, sl, last_bar, last_pivot_date)
 
             for sym in SYMBOLS:
-                ds = today.isoformat()
                 if not pivots_cache.get(sym) or pivots_cache[sym]["date"] != ds:
                     d = fetch_prev_daily_ohlc(sym)
                     if not d: continue
                     piv = calculate_pivots(d["high"], d["low"], d["close"])
                     pivots_cache[sym] = {"date": ds, "pivots": piv}
-                    send_pivot_levels(sym, piv)
+                    send_pivot_levels(sym, piv) 
                 piv = pivots_cache[sym]["pivots"]
 
                 candles = fetch_recent_closed(sym)
@@ -208,39 +212,35 @@ def run_kk_signal_system():
                 bar_time   = int(cur_bar["time"])
                 live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
-                # १. SL हिट चेक (जर आधीच ट्रेड चालू असेल तर)
+                # hitSL Logic
                 if pos[sym] != 0 and sl[sym] is not None:
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
                         side = "LONG" if pos[sym]==1 else "SHORT"
-                        send_telegram_message(f"❌ <b>STOP LOSS HIT ({side})!</b>\nSymbol: <b>{sym}</b>\nSL: <code>{sl[sym]}</code>")
+                        send_telegram_message(f"❌ <b>STOP LOSS HIT ({side})!</b>\nSymbol: <b>{sym}</b>\nSL: <code>{sl[sym]}</code>\nTrigger: <code>{live_price}</code>")
                         print(f"❌ SL HIT {sym} {side} @ {live_price}", flush=True)
                         pos[sym], sl[sym], entry_map[sym] = 0, None, None
-                        save_state(pos, sl, last_bar)
+                        save_state(pos, sl, last_bar, last_pivot_date)
                         continue
 
-                # २. जर आधीच ट्रेड चालू असेल तर नवीन सिग्नल चेक करायचा नाही (SL होईपर्यंत)
+                # pos != 0 असेल तर नवीन सिग्नल चेक करायचा नाही
                 if pos[sym] != 0:
                     status = "LONG" if pos[sym]==1 else "SHORT"
-                    print(f"[{sym}] Live: {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]} (Waiting for SL)", flush=True)
+                    print(f"[{sym}] Live: {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)
                     continue
 
-                # ३. नवीन कँडल आली नसेल तर स्किप करा
                 if last_bar.get(sym) == bar_time:
                     print(f"[{sym}] Live: {live_price} | NEUTRAL (Waiting for new candle)", flush=True)
                     continue
                 
                 last_bar[sym] = bar_time
-                save_state(pos, sl, last_bar)
+                save_state(pos, sl, last_bar, last_pivot_date)
                 
-                # ४. सिग्नल चेक (फक्त जर ट्रेड चालू नसेल तर)
                 sig = check_signal(prev_bar, cur_bar, piv)
 
                 if sig:
                     typ, raw_sl, raw_entry, trigger_reason = sig
                     entry = round(raw_entry, 2)
-                    
-                    # सिग्नल कँडलचाच High/Low SL म्हणून वापरला आहे
                     stop = round(apply_buffer(raw_sl, typ), 2)
                     risk = abs(entry - stop)
 
@@ -248,9 +248,9 @@ def run_kk_signal_system():
                         if typ == "BUY":
                             pos[sym], sl[sym], entry_map[sym] = 1, stop, entry
                             tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]
-                            print(f"✅ BUY {sym} @ {entry} | SL:{stop} | Reason: {trigger_reason}", flush=True)
+                            print(f"✅ BUY {sym} @ {entry} | SL:{stop} | {trigger_reason}", flush=True)
                             send_telegram_message(
-                                f"🟢 <b>BUY SIGNAL (Reversal)!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>LONG</b>\n"
+                                f"🟢 <b>BUY SIGNAL!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>LONG</b>\n"
                                 f"📌 <b>Trigger:</b> {trigger_reason}\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
@@ -260,19 +260,16 @@ def run_kk_signal_system():
                         elif typ == "SELL":
                             pos[sym], sl[sym], entry_map[sym] = -1, stop, entry
                             tg = [round(entry - risk*rr, 2) for rr in RR_TARGETS]
-                            print(f"✅ SELL {sym} @ {entry} | SL:{stop} | Reason: {trigger_reason}", flush=True)
+                            print(f"✅ SELL {sym} @ {entry} | SL:{stop} | {trigger_reason}", flush=True)
                             send_telegram_message(
-                                f"🔴 <b>SELL SIGNAL (Reversal)!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>SHORT</b>\n"
+                                f"🔴 <b>SELL SIGNAL!</b>\nSymbol: <b>{sym}</b>\nStatus: <b>SHORT</b>\n"
                                 f"📌 <b>Trigger:</b> {trigger_reason}\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                         
-                        save_state(pos, sl, last_bar)
-
-                else:
-                    print(f"[{sym}] Live: {live_price} | NEUTRAL (No Pattern Found)", flush=True)
+                        save_state(pos, sl, last_bar, last_pivot_date)
 
             print("-"*40, flush=True)
             time.sleep(60)

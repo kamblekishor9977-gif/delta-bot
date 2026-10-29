@@ -65,7 +65,10 @@ def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     try:
         r = requests.get(url, params=params, timeout=15)
         if r.status_code == 200:
-            return r.json().get("result", []) or []
+            # API रिस्पॉन्स नेहमी वेळेनुसार सॉर्ट करून घ्या
+            data = r.json().get("result", []) or []
+            data.sort(key=lambda x: int(x["time"]))
+            return data
     except Exception: pass
     return []
 
@@ -80,18 +83,25 @@ def fetch_live_price(symbol):
     except Exception: pass
     return None
 
-# 🔴 FIXED: आता फक्त कालची पूर्ण झालेली डेली कँडल घेतली जाईल (Pine Script सारखी)
+# 🔴 FIXED: १००% अचूक डेली कँडल फेचिंग (फक्त कालची पूर्ण झालेली)
 def fetch_prev_daily_ohlc(symbol):
     now_utc = datetime.now(timezone.utc)
     start_of_today = int(now_utc.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     
-    end = start_of_today - 1  # आजच्या कँडलच्या १ सेकंद आधी थांबा
-    start = end - 10 * 24 * 3600 # मागचे १० दिवस
+    # मागचे १० दिवसांचा डेटा मागा, जेणेकरून कालची कँडल नक्की मिळेल
+    start = start_of_today - (10 * 86400)
+    end = int(time.time())
     
     c = fetch_candles(symbol, "1d", start, end)
-    if len(c) >= 1:
-        p = c[-1]  # शेवटची कँडल = कालची पूर्ण झालेली कँडल
-        return {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
+    
+    # आजची (सुरू असलेली) कँडल सोडून फक्त पूर्ण झालेल्या कँडल्स घ्या
+    closed_candles = [x for x in c if int(x["time"]) < start_of_today]
+    
+    if len(closed_candles) >= 1:
+        p = closed_candles[-1] # शेवटची पूर्ण झालेली = कालची कँडल
+        ohlc = {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
+        print(f"[{symbol}] Prev Day OHLC: {ohlc}", flush=True) # लॉग्स मध्ये बघण्यासाठी
+        return ohlc
     return None
 
 def fetch_recent_closed(symbol):
@@ -109,7 +119,7 @@ def calculate_pivots(h, l, c):
     r2_std = p_std + (h - l)
     s2_std = p_std - (h - l)
     r3_std = h + 2 * (p_std - l)
-    s3_std = h - 2 * (h - l)  # तुझ्या पाइन स्क्रिप्टमधला फॉर्म्युला
+    s3_std = h - 2 * (h - l)
 
     rng = h - l
     p_fib  = p_std
@@ -125,19 +135,20 @@ def calculate_pivots(h, l, c):
             "S1_Fib":round(s1_fib,2),"S2_Fib":round(s2_fib,2),"S3_Fib":round(s3_fib,2),
             "R1_Fib":round(r1_fib,2),"R2_Fib":round(r2_fib,2),"R3_Fib":round(r3_fib,2)}
 
-def send_pivot_levels(sym, piv):
+def send_pivot_levels(sym, piv, prev_ohlc):
     msg = (
         f"📊 <b>Pivot Levels Updated for {sym}</b>\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"🟡 <b>Fibonacci Pivots:</b>\n"
-        f"R3: {piv['R3_Fib']} | R2: {piv['R2_Fib']} | R1: {piv['R1_Fib']}\n"
-        f"P: {piv['P_Std']}\n"
-        f"S1: {piv['S1_Fib']} | S2: {piv['S2_Fib']} | S3: {piv['S3_Fib']}\n"
+        f"📅 <b>Prev Day OHLC:</b> H:{prev_ohlc['high']} | L:{prev_ohlc['low']} | C:{prev_ohlc['close']}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"🔵 <b>Standard Pivots:</b>\n"
         f"R3: {piv['R3_Std']} | R2: {piv['R2_Std']} | R1: {piv['R1_Std']}\n"
         f"P: {piv['P_Std']}\n"
-        f"S1: {piv['S1_Std']} | S2: {piv['S2_Std']} | S3: {piv['S3_Std']}"
+        f"S1: {piv['S1_Std']} | S2: {piv['S2_Std']} | S3: {piv['S3_Std']}\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"🟡 <b>Fibonacci Pivots:</b>\n"
+        f"R3: {piv['R3_Fib']} | R2: {piv['R2_Fib']} | R1: {piv['R1_Fib']}\n"
+        f"P: {piv['P_Std']}\n"
+        f"S1: {piv['S1_Fib']} | S2: {piv['S2_Fib']} | S3: {piv['S3_Fib']}"
     )
     print(f"--- PIVOT LEVELS {sym} ---\n{msg}", flush=True)
     send_telegram_message(msg)
@@ -191,7 +202,6 @@ def run_kk_signal_system():
                 print("🔁 New day → state reset", flush=True)
                 send_telegram_message("🔁 <b>New trading day — State Reset</b>")
             
-            # पिव्होट्स फक्त एकदाच पाठवायचे (सर्व्हर रिस्टार्ट झाला तरी पुन्हा पाठवणार नाही)
             if last_pivot_date != ds:
                 last_pivot_date = ds
                 save_state(pos, sl, last_bar, last_pivot_date)
@@ -202,7 +212,7 @@ def run_kk_signal_system():
                     if not d: continue
                     piv = calculate_pivots(d["high"], d["low"], d["close"])
                     pivots_cache[sym] = {"date": ds, "pivots": piv}
-                    send_pivot_levels(sym, piv) 
+                    send_pivot_levels(sym, piv, d) 
                 piv = pivots_cache[sym]["pivots"]
 
                 candles = fetch_recent_closed(sym)
@@ -212,7 +222,6 @@ def run_kk_signal_system():
                 bar_time   = int(cur_bar["time"])
                 live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
-                # hitSL Logic
                 if pos[sym] != 0 and sl[sym] is not None:
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
@@ -223,7 +232,6 @@ def run_kk_signal_system():
                         save_state(pos, sl, last_bar, last_pivot_date)
                         continue
 
-                # pos != 0 असेल तर नवीन सिग्नल चेक करायचा नाही
                 if pos[sym] != 0:
                     status = "LONG" if pos[sym]==1 else "SHORT"
                     print(f"[{sym}] Live: {live_price} | {status} | E:{entry_map[sym]} SL:{sl[sym]}", flush=True)

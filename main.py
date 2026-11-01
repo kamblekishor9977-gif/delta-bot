@@ -10,7 +10,7 @@ DATA_URL = "https://api.india.delta.exchange"
 # 🔴 डेमो (Testnet) ऑर्डर एक्झिक्यूशनसाठी URL
 EXEC_URL = "https://cdn-ind.testnet.deltaex.org"
 
-# 🔴 डेमो अकाऊंटच्या API Keys (सुरक्षेसाठी नवीन Keys तयार करण्याची शिफारस आहे)
+# 🔴 डेमो अकाऊंटच्या API Keys
 API_KEY = "ljnX7WOxTuNw9VFBKTCzncIsnnXSXi"  
 API_SECRET = "lmf5ZsB7ivZ6RZrmF2kwklQgCpI4BBZjhZK7QVfj6z358QYCnYWog5oOZA1z" 
 
@@ -23,7 +23,9 @@ CANDLE_RESOLUTION  = "5m"
 LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
 SL_BUFFER_PCT      = 0.0       
-RESET_ON_NEW_DAY   = True      
+
+# 🔴 इथे बदल केला आहे (True ऐवजी False)
+RESET_ON_NEW_DAY   = False      
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
@@ -224,7 +226,6 @@ def run_kk_signal_system():
     print(f"🚀 KK Signal System V2 | BTC ONLY | REAL DATA + DEMO TRADES", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | REAL DATA + DEMO TRADES")
     
-    # 🔴 इथे बॉट सुरू होताच Render चा IP प्रिंट होईल
     print(f"🚨 RENDER SERVER IP IS: {get_render_ip()}", flush=True)
 
     pos, sl, last_bar, last_pivot_date = load_state()
@@ -267,6 +268,7 @@ def run_kk_signal_system():
                 bar_time   = int(cur_bar["time"])
                 live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
+                # जुना ट्रेड ओपन असेल तर तो SL/TP लागेपर्यंत मॉनिटर करत राहील
                 if pos[sym] != 0 and sl[sym] is not None:
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
@@ -315,9 +317,9 @@ def run_kk_signal_system():
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
                             # 🔴 Auto Execution (DEMO) - 2 Lots
-                            execute_trade(sym, "BUY", entry, stop, tg[0], lot_size=1) # 1:1 साठी
+                            execute_trade(sym, "BUY", entry, stop, tg[0], lot_size=1)
                             time.sleep(2)
-                            execute_trade(sym, "BUY", entry, stop, tg[1], lot_size=1) # 1:2 साठी
+                            execute_trade(sym, "BUY", entry, stop, tg[1], lot_size=1)
                             
                         elif typ == "SELL":
                             pos[sym], sl[sym], entry_map[sym] = -1, stop, entry
@@ -332,9 +334,9 @@ def run_kk_signal_system():
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
                             # 🔴 Auto Execution (DEMO) - 2 Lots
-                            execute_trade(sym, "SELL", entry, stop, tg[0], lot_size=1) # 1:1 साठी
+                            execute_trade(sym, "SELL", entry, stop, tg[0], lot_size=1)
                             time.sleep(2)
-                            execute_trade(sym, "SELL", entry, stop, tg[1], lot_size=1) # 1:2 साठी
+                            execute_trade(sym, "SELL", entry, stop, tg[1], lot_size=1)
                         
                         save_state(pos, sl, last_bar, last_pivot_date)
 

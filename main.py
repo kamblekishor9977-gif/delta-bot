@@ -1,14 +1,20 @@
 import os, time, json, requests, threading
 from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
-BASE_URL = "https://api.india.delta.exchange" 
+# 🔴 DEMO (TESTNET) URL आणि KEYS
+BASE_URL = "https://cdn-ind.testnet.deltaex.org" 
+API_KEY = "ljnX7WOxTuNw9VFBKTCzncIsnnXSXi"  
+API_SECRET = "lmf5ZsB7ivZ6RZrmF2kwklQgCpI4BBZjhZK7QVfj6z358QYCnYWog5oOZA1z" 
+
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
 STATE_FILE         = "trade_state.json"
 
-SYMBOLS            = ["BTCUSD", "ETHUSD"] 
+# फक्त BTC साठी
+SYMBOLS            = ["BTCUSD"] 
 CANDLE_RESOLUTION  = "5m"      
 LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
@@ -18,6 +24,48 @@ RESET_ON_NEW_DAY   = True
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
 BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300)
+
+# Delta Client Initialize करा
+client = DeltaRestClient(
+    base_url=BASE_URL,
+    api_key=API_KEY,
+    api_secret=API_SECRET
+)
+
+# ============ AUTO EXECUTION FUNCTION ============
+def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
+    try:
+        # Product ID शोधणे (BTCUSD साठी)
+        products = client.get_products()
+        product_id = None
+        for p in products:
+            if p['symbol'] == symbol:
+                product_id = p['id']
+                break
+                
+        if not product_id:
+            print(f"❌ Product ID not found for {symbol}", flush=True)
+            return
+
+        print(f"⏳ Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
+        
+        # मार्केट ऑर्डर प्लेस करणे (SL आणि TP सह)
+        order = client.place_order(
+            product_id=product_id,
+            size=lot_size,
+            side=side.lower(),
+            order_type='market_order', # बरोबर एंट्री मिळण्यासाठी मार्केट ऑर्डर
+            bracket_stop_loss_price=str(sl_price),
+            bracket_take_profit_price=str(tp_price)
+        )
+        
+        print(f"✅ Order Response: {order}", flush=True)
+        send_telegram_message(f"⚡ <b>Auto Executed (DEMO)!</b>\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
+            
+    except Exception as e:
+        error_msg = f"❌ Auto Execution Error: {e}"
+        print(error_msg, flush=True)
+        send_telegram_message(error_msg)
 
 # ============ WEB SERVER ============
 class SimpleHandler(BaseHTTPRequestHandler):
@@ -82,22 +130,16 @@ def fetch_live_price(symbol):
     except Exception: pass
     return None
 
-# 🔴 FIXED: १००% अचूक डेली कँडल फेचिंग (फक्त कालची पूर्ण झालेली)
 def fetch_prev_daily_ohlc(symbol):
     now_utc = datetime.now(timezone.utc)
     start_of_today = int(now_utc.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
-    
     start = start_of_today - (10 * 86400)
     end = int(time.time())
-    
     c = fetch_candles(symbol, "1d", start, end)
     closed_candles = [x for x in c if int(x["time"]) < start_of_today]
-    
     if len(closed_candles) >= 1:
         p = closed_candles[-1]
-        ohlc = {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
-        print(f"[{symbol}] Prev Day OHLC: {ohlc}", flush=True)
-        return ohlc
+        return {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
     return None
 
 def fetch_recent_closed(symbol):
@@ -116,7 +158,6 @@ def calculate_pivots(h, l, c):
     s2_std = p_std - (h - l)
     r3_std = h + 2 * (p_std - l)
     s3_std = h - 2 * (h - l)
-
     rng = h - l
     p_fib  = p_std
     r1_fib = p_fib + rng * 0.382
@@ -125,7 +166,6 @@ def calculate_pivots(h, l, c):
     s1_fib = p_fib - rng * 0.382
     s2_fib = p_fib - rng * 0.618
     s3_fib = p_fib - rng * 1.000
-
     return {"P_Std":round(p_std,2),"S1_Std":round(s1_std,2),"S2_Std":round(s2_std,2),"S3_Std":round(s3_std,2),
             "R1_Std":round(r1_std,2),"R2_Std":round(r2_std,2),"R3_Std":round(r3_std,2),
             "S1_Fib":round(s1_fib,2),"S2_Fib":round(s2_fib,2),"S3_Fib":round(s3_fib,2),
@@ -154,19 +194,14 @@ def check_signal(prev, cur, piv):
     pc  = float(prev["close"])
     o   = float(cur["open"]);  hi = float(cur["high"])
     lo  = float(cur["low"]);   cl = float(cur["close"])
-
     is_green = cl > o
     is_red   = cl < o
-
     supports    = [piv["S1_Fib"],piv["S2_Fib"],piv["S3_Fib"], piv["S1_Std"],piv["S2_Std"],piv["S3_Std"]]
     resistances = [piv["R1_Fib"],piv["R2_Fib"],piv["R3_Fib"], piv["R1_Std"],piv["R2_Std"],piv["R3_Std"]]
-
     cross_support = any(pc < s and cl > s for s in supports)
     cross_resist  = any(pc > r and cl < r for r in resistances)
-
     raw_buy  = is_green and cross_support
     raw_sell = is_red   and cross_resist
-
     if raw_buy:  return "BUY",  lo, cl, "Green Candle + Crossover Support"
     if raw_sell: return "SELL", hi, cl, "Red Candle + Crossunder Resistance"
     return None
@@ -177,8 +212,8 @@ def apply_buffer(sl, side):
 
 # ============ MAIN ENGINE ============
 def run_kk_signal_system():
-    print(f"🚀 KK Signal System V2 | TF: {CANDLE_RESOLUTION} | Pine Script Exact Match", flush=True)
-    send_telegram_message(f"🚀 <b>KK Signal System V2</b> Started | Exact Pine Logic Match")
+    print(f"🚀 KK Signal System V2 | BTC ONLY | TESTNET ACTIVE", flush=True)
+    send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | TESTNET ACTIVE")
 
     pos, sl, last_bar, last_pivot_date = load_state()
     entry_map    = {s: None for s in SYMBOLS}
@@ -189,11 +224,9 @@ def run_kk_signal_system():
             today = datetime.now(timezone.utc).date()
             ds = today.isoformat()
             
-            # 🔴 WEEKEND CHECK ॲड केला आहे
             day_of_week = datetime.now(timezone.utc).weekday()
-            is_weekend = day_of_week >= 5  # 5 = Saturday, 6 = Sunday
+            is_weekend = day_of_week >= 5 
 
-            # New Day Reset
             if RESET_ON_NEW_DAY and last_pivot_date and ds != last_pivot_date:
                 for s in SYMBOLS:
                     pos[s], sl[s], entry_map[s] = 0, None, None
@@ -222,7 +255,6 @@ def run_kk_signal_system():
                 bar_time   = int(cur_bar["time"])
                 live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
-                # 🌟 पॉइंट १: जुने ओपन ट्रेड्स आणि SL चेकिंग वीकेंडलाही सुरू राहील
                 if pos[sym] != 0 and sl[sym] is not None:
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
@@ -242,7 +274,6 @@ def run_kk_signal_system():
                     print(f"[{sym}] Live: {live_price} | NEUTRAL (Waiting for new candle)", flush=True)
                     continue
                 
-                # 🔴 पॉइंट २: वीकेंडला नवीन एंट्री ब्लॉक करण्यासाठी हा कोड
                 if is_weekend:
                     print(f"[{sym}] Live: {live_price} | WEEKEND OFF (No new trades)", flush=True)
                     continue
@@ -271,6 +302,11 @@ def run_kk_signal_system():
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
+                            # 🔴 Auto Execution (BUY) - 2 Lots
+                            execute_trade(sym, "BUY", entry, stop, tg[0], lot_size=1) # 1:1 साठी
+                            time.sleep(2)
+                            execute_trade(sym, "BUY", entry, stop, tg[1], lot_size=1) # 1:2 साठी
+                            
                         elif typ == "SELL":
                             pos[sym], sl[sym], entry_map[sym] = -1, stop, entry
                             tg = [round(entry - risk*rr, 2) for rr in RR_TARGETS]
@@ -282,6 +318,11 @@ def run_kk_signal_system():
                                 f"📍 <b>Entry:</b> <code>{entry}</code>\n🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
+                            
+                            # 🔴 Auto Execution (SELL) - 2 Lots
+                            execute_trade(sym, "SELL", entry, stop, tg[0], lot_size=1) # 1:1 साठी
+                            time.sleep(2)
+                            execute_trade(sym, "SELL", entry, stop, tg[1], lot_size=1) # 1:2 साठी
                         
                         save_state(pos, sl, last_bar, last_pivot_date)
 

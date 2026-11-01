@@ -4,8 +4,13 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
-# 🔴 DEMO (TESTNET) URL आणि KEYS
-BASE_URL = "https://cdn-ind.testnet.deltaex.org" 
+# 🟢 रिअल मार्केट डेटा (Candles आणि Live Price) साठी URL
+DATA_URL = "https://api.india.delta.exchange"
+
+# 🔴 डेमो (Testnet) ऑर्डर एक्झिक्यूशनसाठी URL
+EXEC_URL = "https://cdn-ind.testnet.deltaex.org"
+
+# 🔴 डेमो अकाऊंटच्या API Keys
 API_KEY = "ljnX7WOxTuNw9VFBKTCzncIsnnXSXi"  
 API_SECRET = "lmf5ZsB7ivZ6RZrmF2kwklQgCpI4BBZjhZK7QVfj6z358QYCnYWog5oOZA1z" 
 
@@ -13,7 +18,6 @@ TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
 STATE_FILE         = "trade_state.json"
 
-# फक्त BTC साठी
 SYMBOLS            = ["BTCUSD"] 
 CANDLE_RESOLUTION  = "5m"      
 LOOKBACK_CANDLES   = 10
@@ -25,17 +29,17 @@ RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
 BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300)
 
-# Delta Client Initialize करा
+# Delta Client Initialize (ट्रेड्स फक्त डेमोवर जातील)
 client = DeltaRestClient(
-    base_url=BASE_URL,
+    base_url=EXEC_URL, 
     api_key=API_KEY,
     api_secret=API_SECRET
 )
 
-# ============ AUTO EXECUTION FUNCTION ============
+# ============ AUTO EXECUTION FUNCTION (DEMO) ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
-        # Product ID शोधणे (BTCUSD साठी)
+        # Product ID शोधणे (डेमो सर्व्हरवरून)
         products = client.get_products()
         product_id = None
         for p in products:
@@ -54,7 +58,7 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
             product_id=product_id,
             size=lot_size,
             side=side.lower(),
-            order_type='market_order', # बरोबर एंट्री मिळण्यासाठी मार्केट ऑर्डर
+            order_type='market_order', 
             bracket_stop_loss_price=str(sl_price),
             bracket_take_profit_price=str(tp_price)
         )
@@ -106,9 +110,9 @@ def send_telegram_message(msg):
         except Exception as e:
             print(f"Telegram Retry ({i+1}/3): {e}", flush=True); time.sleep(2)
 
-# ============ DATA FETCH ============
+# ============ DATA FETCH (REAL MAINNET DATA) ============
 def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
-    url = f"{BASE_URL}/v2/history/candles"
+    url = f"{DATA_URL}/v2/history/candles" # 🔴 DATA_URL वापरला आहे
     params = {"resolution": resolution, "symbol": symbol, "start": start_ts, "end": end_ts, "limit": limit}
     try:
         r = requests.get(url, params=params, timeout=15)
@@ -120,7 +124,7 @@ def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     return []
 
 def fetch_live_price(symbol):
-    url = f"{BASE_URL}/v2/tickers/{symbol}"
+    url = f"{DATA_URL}/v2/tickers/{symbol}" # 🔴 DATA_URL वापरला आहे
     try:
         r = requests.get(url, timeout=10)
         if r.status_code == 200:
@@ -212,8 +216,8 @@ def apply_buffer(sl, side):
 
 # ============ MAIN ENGINE ============
 def run_kk_signal_system():
-    print(f"🚀 KK Signal System V2 | BTC ONLY | TESTNET ACTIVE", flush=True)
-    send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | TESTNET ACTIVE")
+    print(f"🚀 KK Signal System V2 | BTC ONLY | REAL DATA + DEMO TRADES", flush=True)
+    send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | REAL DATA + DEMO TRADES")
 
     pos, sl, last_bar, last_pivot_date = load_state()
     entry_map    = {s: None for s in SYMBOLS}
@@ -302,7 +306,7 @@ def run_kk_signal_system():
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
-                            # 🔴 Auto Execution (BUY) - 2 Lots
+                            # 🔴 Auto Execution (DEMO) - 2 Lots
                             execute_trade(sym, "BUY", entry, stop, tg[0], lot_size=1) # 1:1 साठी
                             time.sleep(2)
                             execute_trade(sym, "BUY", entry, stop, tg[1], lot_size=1) # 1:2 साठी
@@ -319,7 +323,7 @@ def run_kk_signal_system():
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
-                            # 🔴 Auto Execution (SELL) - 2 Lots
+                            # 🔴 Auto Execution (DEMO) - 2 Lots
                             execute_trade(sym, "SELL", entry, stop, tg[0], lot_size=1) # 1:1 साठी
                             time.sleep(2)
                             execute_trade(sym, "SELL", entry, stop, tg[1], lot_size=1) # 1:2 साठी

@@ -24,7 +24,9 @@ LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
 SL_BUFFER_PCT      = 0.0       
 
-# 🔴 इथे बदल केला आहे (True ऐवजी False)
+# 🔴 नवीन बदल: जास्तीत जास्त रिस्क (पॉइंट्समध्ये)
+MAX_RISK_POINTS    = 500       
+
 RESET_ON_NEW_DAY   = False      
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
@@ -304,6 +306,12 @@ def run_kk_signal_system():
                     risk = abs(entry - stop)
 
                     if risk > 0:
+                        # 🔴 नवीन बदल: जर रिस्क ५०० पेक्षा जास्त असेल तर सिग्नल सोडून द्या
+                        if risk > MAX_RISK_POINTS:
+                            print(f"⚠️ Signal Ignored: Risk ({risk}) is greater than {MAX_RISK_POINTS} points.", flush=True)
+                            send_telegram_message(f"⚠️ <b>Signal Ignored (High Risk)!</b>\nSymbol: <b>{sym}</b>\nRisk: {risk} points\n(Max Allowed: {MAX_RISK_POINTS})")
+                            continue # पुढच्या कँडलकडे जा
+
                         if typ == "BUY":
                             pos[sym], sl[sym], entry_map[sym] = 1, stop, entry
                             tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]

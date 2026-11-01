@@ -65,7 +65,6 @@ def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     try:
         r = requests.get(url, params=params, timeout=15)
         if r.status_code == 200:
-            # API रिस्पॉन्स नेहमी वेळेनुसार सॉर्ट करून घ्या
             data = r.json().get("result", []) or []
             data.sort(key=lambda x: int(x["time"]))
             return data
@@ -88,19 +87,16 @@ def fetch_prev_daily_ohlc(symbol):
     now_utc = datetime.now(timezone.utc)
     start_of_today = int(now_utc.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     
-    # मागचे १० दिवसांचा डेटा मागा, जेणेकरून कालची कँडल नक्की मिळेल
     start = start_of_today - (10 * 86400)
     end = int(time.time())
     
     c = fetch_candles(symbol, "1d", start, end)
-    
-    # आजची (सुरू असलेली) कँडल सोडून फक्त पूर्ण झालेल्या कँडल्स घ्या
     closed_candles = [x for x in c if int(x["time"]) < start_of_today]
     
     if len(closed_candles) >= 1:
-        p = closed_candles[-1] # शेवटची पूर्ण झालेली = कालची कँडल
+        p = closed_candles[-1]
         ohlc = {"high": float(p["high"]), "low": float(p["low"]), "close": float(p["close"])}
-        print(f"[{symbol}] Prev Day OHLC: {ohlc}", flush=True) # लॉग्स मध्ये बघण्यासाठी
+        print(f"[{symbol}] Prev Day OHLC: {ohlc}", flush=True)
         return ohlc
     return None
 
@@ -192,6 +188,10 @@ def run_kk_signal_system():
         try:
             today = datetime.now(timezone.utc).date()
             ds = today.isoformat()
+            
+            # 🔴 WEEKEND CHECK ॲड केला आहे
+            day_of_week = datetime.now(timezone.utc).weekday()
+            is_weekend = day_of_week >= 5  # 5 = Saturday, 6 = Sunday
 
             # New Day Reset
             if RESET_ON_NEW_DAY and last_pivot_date and ds != last_pivot_date:
@@ -222,6 +222,7 @@ def run_kk_signal_system():
                 bar_time   = int(cur_bar["time"])
                 live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
+                # 🌟 पॉइंट १: जुने ओपन ट्रेड्स आणि SL चेकिंग वीकेंडलाही सुरू राहील
                 if pos[sym] != 0 and sl[sym] is not None:
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
@@ -239,6 +240,11 @@ def run_kk_signal_system():
 
                 if last_bar.get(sym) == bar_time:
                     print(f"[{sym}] Live: {live_price} | NEUTRAL (Waiting for new candle)", flush=True)
+                    continue
+                
+                # 🔴 पॉइंट २: वीकेंडला नवीन एंट्री ब्लॉक करण्यासाठी हा कोड
+                if is_weekend:
+                    print(f"[{sym}] Live: {live_price} | WEEKEND OFF (No new trades)", flush=True)
                     continue
                 
                 last_bar[sym] = bar_time

@@ -10,7 +10,7 @@ DATA_URL = "https://api.india.delta.exchange"
 # 🔴 डेमो (Testnet) ऑर्डर एक्झिक्यूशनसाठी URL
 EXEC_URL = "https://cdn-ind.testnet.deltaex.org"
 
-# 🔴 डेमो अकाऊंटच्या API Keys
+# 🔴 डेमो अकाऊंटच्या API Keys (सुरक्षेसाठी नवीन Keys तयार करण्याची शिफारस आहे)
 API_KEY = "ljnX7WOxTuNw9VFBKTCzncIsnnXSXi"  
 API_SECRET = "lmf5ZsB7ivZ6RZrmF2kwklQgCpI4BBZjhZK7QVfj6z358QYCnYWog5oOZA1z" 
 
@@ -36,10 +36,16 @@ client = DeltaRestClient(
     api_secret=API_SECRET
 )
 
+# ============ RENDER IP CHECK ============
+def get_render_ip():
+    try:
+        return requests.get('https://api.ipify.org').text
+    except:
+        return "IP Not Found"
+
 # ============ AUTO EXECUTION FUNCTION (DEMO) ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
-        # Product ID शोधणे (डेमो सर्व्हरवरून)
         products = client.get_products()
         product_id = None
         for p in products:
@@ -53,7 +59,6 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
 
         print(f"⏳ Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
-        # मार्केट ऑर्डर प्लेस करणे (SL आणि TP सह)
         order = client.place_order(
             product_id=product_id,
             size=lot_size,
@@ -112,7 +117,7 @@ def send_telegram_message(msg):
 
 # ============ DATA FETCH (REAL MAINNET DATA) ============
 def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
-    url = f"{DATA_URL}/v2/history/candles" # 🔴 DATA_URL वापरला आहे
+    url = f"{DATA_URL}/v2/history/candles"
     params = {"resolution": resolution, "symbol": symbol, "start": start_ts, "end": end_ts, "limit": limit}
     try:
         r = requests.get(url, params=params, timeout=15)
@@ -124,7 +129,7 @@ def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     return []
 
 def fetch_live_price(symbol):
-    url = f"{DATA_URL}/v2/tickers/{symbol}" # 🔴 DATA_URL वापरला आहे
+    url = f"{DATA_URL}/v2/tickers/{symbol}"
     try:
         r = requests.get(url, timeout=10)
         if r.status_code == 200:
@@ -218,6 +223,9 @@ def apply_buffer(sl, side):
 def run_kk_signal_system():
     print(f"🚀 KK Signal System V2 | BTC ONLY | REAL DATA + DEMO TRADES", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | REAL DATA + DEMO TRADES")
+    
+    # 🔴 इथे बॉट सुरू होताच Render चा IP प्रिंट होईल
+    print(f"🚨 RENDER SERVER IP IS: {get_render_ip()}", flush=True)
 
     pos, sl, last_bar, last_pivot_date = load_state()
     entry_map    = {s: None for s in SYMBOLS}

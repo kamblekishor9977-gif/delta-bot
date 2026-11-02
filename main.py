@@ -7,10 +7,10 @@ from delta_rest_client import DeltaRestClient
 # 🟢 रिअल मार्केट डेटा (Candles आणि Live Price) साठी URL (India Mainnet)
 DATA_URL = "https://api.india.delta.exchange"
 
-# 🔴 भारतीय डेमो (Testnet) ऑर्डर एक्झिक्यूशनसाठी URL
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org"
+# 🔴 ग्लोबल डेमो (demo.delta.exchange) ऑर्डर एक्झिक्यूशनसाठी URL
+EXEC_URL = "https://testnet-api.delta.exchange"
 
-# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+# 🔴 तुमची नवीन API Key आणि Secret
 API_KEY = "r0pCBvQZvaWIGXXD1WegkERvbK71rN"  
 API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
 
@@ -61,7 +61,7 @@ def test_connection():
 # ============ AUTO EXECUTION FUNCTION ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
-        # 🔴 BTCUSD साठी प्रोडक्ट आयडी थेट वापरा (डेमो सर्व्हरवरील get_products() चुकीमुळे)
+        # 🔴 BTCUSD साठी प्रोडक्ट आयडी थेट वापरा
         product_id = 27 if symbol == "BTCUSD" else None
         
         if not product_id:

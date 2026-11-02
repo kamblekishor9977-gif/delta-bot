@@ -5,10 +5,10 @@ from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 भारतीय डेमो URL (तुमची की याच सर्व्हरची आहे)
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
+# 🔴 ग्लोबल डेमो URL (तुमची की याच सर्व्हरची आहे)
+EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+# 🔴 तुमची शेवटची बनवलेली API Key आणि Secret
 API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
 API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
 

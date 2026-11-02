@@ -9,7 +9,7 @@ DATA_URL = "https://api.india.delta.exchange"
 # 🔴 ग्लोबल डेमो (demo.delta.exchange) साठी URL
 EXEC_URL = "https://testnet-api.delta.exchange"
 
-# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+# 🔴 तुमची नवीन API Key आणि Secret
 API_KEY = "r0pCBvQZvaWIGXXD1WegkERvbK71rN"  
 API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
 
@@ -50,26 +50,21 @@ def test_connection():
     print(f"🔑 API Key: {API_KEY[:5]}...{API_KEY[-5:]}", flush=True)
     
     try:
-        # पोझिशन्स तपासणे (यामुळे API Key आणि IP चे प्रमाणीकरण होते)
-        positions = client.get_positions()
-        print(f"✅ Auth Success! Positions: {positions}", flush=True)
+        assets = client.get_assets()
+        print(f"✅ Auth Success! Assets: {assets}", flush=True)
         send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
     except Exception as e:
         print(f"❌ Auth Failed! Error: {e}", flush=True)
         send_telegram_message(f"🚨 <b>API Auth Failed!</b>\nError: {e}\n\n<i>कारणे:</i>\n१. IP व्हाईटलिस्ट केलेली नाही (Render IP: {get_render_ip()})\n२. चुकीची API Key\n३. Trading परवानगी नाही.")
 
-# ============ AUTO EXECUTION FUNCTION ============
+# ============ AUTO EXECUTION FUNCTION (FIXED) ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
-        products = client.get_products()
-        product_id = None
-        for p in products:
-            if p['symbol'] == symbol:
-                product_id = p['id']
-                break
-                
+        # 🔴 BTCUSD साठी प्रोडक्ट आयडी थेट वापरा (डेमो सर्व्हरवरील get_products() चुकीमुळे)
+        product_id = 27 if symbol == "BTCUSD" else None
+        
         if not product_id:
-            print(f"❌ Product ID not found for {symbol}", flush=True)
+            print(f"❌ Product ID not set for {symbol}", flush=True)
             return
 
         print(f"⏳ Placing {side} order for {symbol} (ID: {product_id})...", flush=True)

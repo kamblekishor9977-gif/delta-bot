@@ -4,7 +4,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-EXEC_URL = "https://testnet-api.delta.exchange" # ग्लोबल डेमो
+EXEC_URL = "https://testnet-api.delta.exchange" 
 
 # 🔴 तुमची API Key आणि Secret
 API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
@@ -27,10 +27,19 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
-# ============ 🛠️ FIXED SIGNATURE FUNCTION ============
+# ============ 🛠️ SERVER TIME SYNC FUNCTION ============
+def get_server_time():
+    try:
+        # डेल्टा सर्व्हरची वेळ मिळवणे
+        r = requests.get(f"{EXEC_URL}/v2/time", timeout=10)
+        if r.status_code == 200:
+            return str(r.json()["result"])
+    except Exception: pass
+    return str(int(time.time() * 1000)) # जर सर्व्हरवरून वेळ न मिळाली तर स्थानिक वेळ
+
 def generate_signature(secret, method, path, body=None):
-    # अचूक वेळ (मिलिसेकंद मध्ये) घेण्यासाठी
-    timestamp = str(int(datetime.now(timezone.utc).timestamp() * 1000))
+    # 🔴 सिग्नेचरसाठी डेल्टा सर्व्हरचीच वेळ (Timestamp) वापरणे
+    timestamp = get_server_time()
     
     if body is None:
         body = ""

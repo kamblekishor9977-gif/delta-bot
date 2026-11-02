@@ -1,147 +1,89 @@
+import os, time, json, requests, threading
 from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
-import json
-import os
-import threading
-import time
 from delta_rest_client import DeltaRestClient
-import requests
 
 # ============ CONFIG ============
-DATA_URL = 'https://api.india.delta.exchange'
-# 🔴 तुमची स्क्रीनशॉटनुसार 'demo.delta.exchange' असल्याने हीच URL असली पाहिजे:
-EXEC_URL = 'https://demo-api.delta.exchange'
+DATA_URL = "https://api.india.delta.exchange"
+# 🔴 ग्लोबल डेमो URL (तुमची की demo.delta.exchange वरून बनली आहे)
+EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमच्या डेमो कीज
-API_KEY = 'gBLcvofr2VeLejVHcHAo4ovAA6mJQw'
-API_SECRET = 'o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d'
+# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
+API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
 
-TELEGRAM_BOT_TOKEN = '8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY'
-TELEGRAM_CHAT_ID = '752964344'
+TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
+TELEGRAM_CHAT_ID   = "752964344"
 
-SYMBOLS = ['BTCUSD']
-RR_TARGETS = [1, 2, 3, 4, 5]
+SYMBOLS            = ["BTCUSD"] 
+RR_TARGETS         = [1, 2, 3, 4, 5]
+MAX_RISK_POINTS    = 500       
 
 client = DeltaRestClient(
-    base_url=EXEC_URL, api_key=API_KEY, api_secret=API_SECRET
+    base_url=EXEC_URL, 
+    api_key=API_KEY,
+    api_secret=API_SECRET
 )
 
-
-class SimpleHandler(BaseHTTPRequestHandler):
-
-  def do_GET(self):
-    self.send_response(200)
-    self.end_headers()
-    self.wfile.write(
-        b'KK Signal System V3 (Demo Engine) is Active & Running!'
-    )
-
-  def log_message(self, format, *args):
-    return
-
-
-def run_web_server():
-  port = int(os.environ.get('PORT', 10000))
-  server = HTTPServer(('0.0.0.0', port), SimpleHandler)
-  server.serve_forever()
-
-
 def send_telegram_message(msg):
-  url = f'https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage'
-  p = {'chat_id': TELEGRAM_CHAT_ID, 'text': msg, 'parse_mode': 'HTML'}
-  try:
-    requests.post(url, json=p, timeout=10)
-  except:
-    pass
-
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    p = {"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"}
+    try: requests.post(url, json=p, timeout=10)
+    except: pass
 
 def get_render_ip():
-  try:
-    return requests.get('https://api.ipify.org').text
-  except:
-    return 'IP Not Found'
-
+    try: return requests.get('https://api.ipify.org').text
+    except: return "IP Not Found"
 
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
-  try:
-    product_id = 27 if symbol == 'BTCUSD' else None
-    print(
-        f'Placing {side} order for {symbol} (ID: {product_id})...', flush=True
-    )
-
-    response = client.place_order(
-        product_id=product_id,
-        size=lot_size,
-        side=side.lower(),
-        order_type='market_order',
-        bracket_stop_loss_price=str(sl_price),
-        bracket_take_profit_price=str(tp_price),
-        bracket_stop_trigger_method='last_traded_price',
-    )
-
-    print(f'Order Response: {response}', flush=True)
-    send_telegram_message(
-        f'🚀 <b>DEMO TRADE EXECUTED!</b>\nSymbol: <b>{symbol}</b>\nSide:'
-        f' <b>{side}</b> (Lot: {lot_size})\nEntry: {entry_price}\nSL:'
-        f' {sl_price}\nTP: {tp_price}'
-    )
-  except Exception as e:
-    error_msg = f'⚠️ Auto Execution Error: {e}'
-    print(error_msg, flush=True)
-    send_telegram_message(error_msg)
-
+    try:
+        product_id = 27 if symbol == "BTCUSD" else None
+        print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
+        
+        params = {
+            "product_id": product_id,
+            "size": lot_size,
+            "side": side.lower(), 
+            "order_type": "market_order", 
+            "bracket_stop_loss_price": str(sl_price),
+            "bracket_take_profit_price": str(tp_price),
+            "bracket_stop_trigger_method": "last_traded_price"
+        }
+        
+        response = client.request("POST", "/v2/orders", params, auth=True)
+        print(f"Order Response: {response}", flush=True)
+        send_telegram_message(f"Auto Executed (TEST)!\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
+    except Exception as e:
+        error_msg = f"Auto Execution Error: {e}"
+        print(error_msg, flush=True)
+        send_telegram_message(error_msg)
 
 def test_connection():
-  print('--- STARTING DIAGNOSTIC TEST ---', flush=True)
-  try:
-    assets = client.get_assets()
-    print(f'✅ Auth Success! Assets found.', flush=True)
-    send_telegram_message(
-        f'✅ <b>API Connection Success (Demo Account)!</b>\nRender IP:'
-        f' {get_render_ip()}'
-    )
-    return True
-  except Exception as e:
-    print(f'❌ Auth Failed! Error: {e}', flush=True)
-    send_telegram_message(f'❌ <b>API Auth Failed!</b>\nError: {e}')
-    return False
-
-
-if __name__ == '__main__':
-  # 1. Web Server Start
-  threading.Thread(target=run_web_server, daemon=True).start()
-
-  print('⏳ Waiting 5 seconds for API key to become operational...', flush=True)
-  time.sleep(5)
-
-  # 2. Connection Test
-  if test_connection():
+    print("--- STARTING DIAGNOSTIC TEST ---", flush=True)
     try:
-      res = requests.get(f'{DATA_URL}/v2/tickers/BTCUSD').json()
-      live_price = float(res['result']['close'])
-      print(
-          f'🚀 KK Signal System V3 Active! Current Price: {live_price}',
-          flush=True,
-      )
+        assets = client.get_assets()
+        print(f"Auth Success! Assets found.", flush=True)
+        send_telegram_message(f"API Connection Success!\nRender IP: {get_render_ip()}")
+        return True
+    except Exception as e:
+        print(f"Auth Failed! Error: {e}", flush=True)
+        send_telegram_message(f"API Auth Failed!\nError: {e}")
+        return False
 
-      # Test Trade Execution
-      side = 'BUY'
-      entry = live_price
-      stop = round(entry - 500, 2)
-      risk = abs(entry - stop)
-      target = round(entry + (risk * RR_TARGETS[0]), 2)
+if __name__ == "__main__":
+    if test_connection():
+        live_price = float(requests.get(f"{DATA_URL}/v2/tickers/BTCUSD").json()["result"]["close"])
+        print(f"FORCE TEST TRADE! Current Price: {live_price}", flush=True)
+        
+        side = "BUY"
+        entry = live_price
+        stop = round(entry - 500, 2)
+        risk = abs(entry - stop)
+        tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]
 
-      print(
-          f'TEST EXECUTION -> BUY @ {entry} | SL:{stop} | TP:{target}',
-          flush=True,
-      )
-      execute_trade('BTCUSD', side, entry, stop, target, lot_size=1)
-
-    except Exception as ex:
-      print(f'⚠️ Market Data / Execution Loop Error: {ex}', flush=True)
-  else:
-    print('⚠️ Cannot place trade. Fix API Key permissions first.', flush=True)
-
-  while True:
-    time.sleep(60)
-      
+        print(f"TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
+        execute_trade("BTCUSD", side, entry, stop, tg[0], lot_size=1)
+        time.sleep(2)
+        execute_trade("BTCUSD", side, entry, stop, tg[1], lot_size=1)
+    else:
+        print("Cannot place trade. Fix API Key/IP first.", flush=True)

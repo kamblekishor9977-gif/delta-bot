@@ -4,12 +4,16 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
+# 🟢 रिअल मार्केट डेटा (Candles आणि Live Price) साठी URL
 DATA_URL = "https://api.india.delta.exchange"
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
 
-# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
-API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
-API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
+# 🔴 ग्लोबल डेमो (demo.delta.exchange) साठी URL
+EXEC_URL = "https://testnet-api.delta.exchange"
+
+# 🔴 तुमची नवीन API Key आणि Secret 
+# (स्क्रीनशॉट मधील की सुरक्षिततेसाठी डिलीट केली आहे. कृपया डेमोवरून नवीन की बनवा आणि इथे टाका)
+API_KEY = "इथे_नवीन_API_KEY_टाका"  
+API_SECRET = "इथे_नवीन_API_SECRET_टाका" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"

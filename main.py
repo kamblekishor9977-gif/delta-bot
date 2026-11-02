@@ -7,9 +7,9 @@ from delta_rest_client import DeltaRestClient
 DATA_URL = "https://api.india.delta.exchange"
 EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
 
-# 🔴 तुमची नवीन API Key आणि Secret
-API_KEY = "r0pCBvQZvaWIGXXD1WegkERvbK71rN"  
-API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
+# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
+API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"

@@ -5,9 +5,10 @@ from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-EXEC_URL = "https://testnet-api.delta.exchange"
+# Indian Demo URL (तुमची की याच सर्व्हरची आहे)
+EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
 
-# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+# तुमची नवीन API Key आणि Secret
 API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
 API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
 
@@ -37,9 +38,10 @@ def get_render_ip():
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
         product_id = 27 if symbol == "BTCUSD" else None
+        # फक्त इंग्रजी वापरले आहे
         print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
-        # 🔴 इथे फक्त इंग्रजी अक्षरे वापरली आहेत (कोणतेही मराठी अक्षर किंवा इमोजी नाही)
+        # फक्त इंग्रजी वापरले आहे
         params = {
             "product_id": product_id,
             "size": lot_size,
@@ -52,7 +54,7 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         
         response = client.request("POST", "/v2/orders", params, auth=True)
         print(f"Order Response: {response}", flush=True)
-        send_telegram_message(f"⚡ <b>Auto Executed (TEST)!</b>\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
+        send_telegram_message(f"Auto Executed (TEST)!\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
     except Exception as e:
         error_msg = f"Auto Execution Error: {e}"
         print(error_msg, flush=True)
@@ -64,11 +66,11 @@ def test_connection():
     try:
         assets = client.get_assets()
         print(f"Auth Success! Assets found.", flush=True)
-        send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
+        send_telegram_message(f"API Connection Success!\nRender IP: {get_render_ip()}")
         return True
     except Exception as e:
         print(f"Auth Failed! Error: {e}", flush=True)
-        send_telegram_message(f"🚨 <b>API Auth Failed!</b>\nError: {e}")
+        send_telegram_message(f"API Auth Failed!\nError: {e}")
         return False
 
 if __name__ == "__main__":
@@ -85,7 +87,6 @@ if __name__ == "__main__":
 
         print(f"TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
         
-        # २ लॉटच्या ऑर्डर्स डेमोवर पाठवा
         execute_trade("BTCUSD", side, entry, stop, tg[0], lot_size=1)
         time.sleep(2)
         execute_trade("BTCUSD", side, entry, stop, tg[1], lot_size=1)

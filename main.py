@@ -5,17 +5,17 @@ from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 भारतीय डेमो URL
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
+# 🔴 ग्लोबल डेमो URL (जो सध्या ॲक्टिव्ह आहे)
+EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची नवीन API Key आणि Secret
+# 🔴 तुमची शेवटची बनवलेली API Key आणि Secret
 API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
 API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
 
-SYMBOLS            = ["ETHUSD"] # 🔴 ETH वापरला आहे
+SYMBOLS            = ["BTCUSD"] 
 RR_TARGETS         = [1, 2, 3, 4, 5]
 MAX_RISK_POINTS    = 500       
 
@@ -31,9 +31,13 @@ def send_telegram_message(msg):
     try: requests.post(url, json=p, timeout=10)
     except: pass
 
+def get_render_ip():
+    try: return requests.get('https://api.ipify.org').text
+    except: return "IP Not Found"
+
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
-        product_id = 3136 if symbol == "ETHUSD" else None # 🔴 ETH साठी आयडी
+        product_id = 27 if symbol == "BTCUSD" else None
         print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
         params = {
@@ -59,7 +63,7 @@ def test_connection():
     try:
         assets = client.get_assets()
         print(f"Auth Success! Assets found.", flush=True)
-        send_telegram_message(f"API Connection Success!")
+        send_telegram_message(f"API Connection Success!\nRender IP: {get_render_ip()}")
         return True
     except Exception as e:
         print(f"Auth Failed! Error: {e}", flush=True)
@@ -68,18 +72,18 @@ def test_connection():
 
 if __name__ == "__main__":
     if test_connection():
-        live_price = float(requests.get(f"{DATA_URL}/v2/tickers/ETHUSD").json()["result"]["close"])
-        print(f"FORCE TEST TRADE! Current ETH Price: {live_price}", flush=True)
+        live_price = float(requests.get(f"{DATA_URL}/v2/tickers/BTCUSD").json()["result"]["close"])
+        print(f"FORCE TEST TRADE! Current Price: {live_price}", flush=True)
         
         side = "BUY"
         entry = live_price
-        stop = round(entry - 50, 2) 
+        stop = round(entry - 500, 2)
         risk = abs(entry - stop)
         tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]
 
-        print(f"TEST BUY ETH @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
-        execute_trade("ETHUSD", side, entry, stop, tg[0], lot_size=1)
+        print(f"TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
+        execute_trade("BTCUSD", side, entry, stop, tg[0], lot_size=1)
         time.sleep(2)
-        execute_trade("ETHUSD", side, entry, stop, tg[1], lot_size=1)
+        execute_trade("BTCUSD", side, entry, stop, tg[1], lot_size=1)
     else:
         print("Cannot place trade. Fix API Key/IP first.", flush=True)

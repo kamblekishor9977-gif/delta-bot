@@ -4,16 +4,12 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
-# 🟢 रिअल मार्केट डेटा (Candles आणि Live Price) साठी URL
 DATA_URL = "https://api.india.delta.exchange"
-
-# 🔴 ग्लोबल डेमो (demo.delta.exchange) साठी URL
 EXEC_URL = "https://testnet-api.delta.exchange"
 
-# 🔴 तुमची नवीन API Key आणि Secret 
-# (स्क्रीनशॉट मधील की सुरक्षिततेसाठी डिलीट केली आहे. कृपया डेमोवरून नवीन की बनवा आणि इथे टाका)
-API_KEY = "इथे_नवीन_API_KEY_टाका"  
-API_SECRET = "इथे_नवीन_API_SECRET_टाका" 
+# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
+API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
@@ -41,8 +37,9 @@ def get_render_ip():
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
         product_id = 27 if symbol == "BTCUSD" else None
-        print(f"⏳ Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
+        print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
+        # 🔴 इथे फक्त इंग्रजी अक्षरे वापरली आहेत (कोणतेही मराठी अक्षर किंवा इमोजी नाही)
         params = {
             "product_id": product_id,
             "size": lot_size,
@@ -52,32 +49,33 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
             "bracket_take_profit_price": str(tp_price),
             "bracket_stop_trigger_method": "last_traded_price"
         }
+        
         response = client.request("POST", "/v2/orders", params, auth=True)
-        print(f"✅ Order Response: {response}", flush=True)
+        print(f"Order Response: {response}", flush=True)
         send_telegram_message(f"⚡ <b>Auto Executed (TEST)!</b>\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
     except Exception as e:
-        error_msg = f"❌ Auto Execution Error: {e}"
+        error_msg = f"Auto Execution Error: {e}"
         print(error_msg, flush=True)
         send_telegram_message(error_msg)
 
 def test_connection():
-    print("🧪 --- STARTING DIAGNOSTIC TEST ---", flush=True)
-    print(f"🌐 Server IP: {get_render_ip()}", flush=True)
+    print("--- STARTING DIAGNOSTIC TEST ---", flush=True)
+    print(f"Server IP: {get_render_ip()}", flush=True)
     try:
         assets = client.get_assets()
-        print(f"✅ Auth Success! Assets found.", flush=True)
+        print(f"Auth Success! Assets found.", flush=True)
         send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
         return True
     except Exception as e:
-        print(f"❌ Auth Failed! Error: {e}", flush=True)
+        print(f"Auth Failed! Error: {e}", flush=True)
         send_telegram_message(f"🚨 <b>API Auth Failed!</b>\nError: {e}")
         return False
 
 if __name__ == "__main__":
-    print(f"🚀 TESTING MODE", flush=True)
+    print(f"TESTING MODE", flush=True)
     if test_connection():
         live_price = float(requests.get(f"{DATA_URL}/v2/tickers/BTCUSD").json()["result"]["close"])
-        print(f"⚠️ FORCE TEST TRADE! Current Price: {live_price}", flush=True)
+        print(f"FORCE TEST TRADE! Current Price: {live_price}", flush=True)
         
         side = "BUY"
         entry = live_price
@@ -85,9 +83,11 @@ if __name__ == "__main__":
         risk = abs(entry - stop)
         tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]
 
-        print(f"✅ TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
+        print(f"TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
+        
+        # २ लॉटच्या ऑर्डर्स डेमोवर पाठवा
         execute_trade("BTCUSD", side, entry, stop, tg[0], lot_size=1)
         time.sleep(2)
         execute_trade("BTCUSD", side, entry, stop, tg[1], lot_size=1)
     else:
-        print("❌ Cannot place trade. Fix API Key/IP first.", flush=True)
+        print("Cannot place trade. Fix API Key/IP first.", flush=True)

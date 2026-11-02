@@ -11,7 +11,7 @@ import requests
 DATA_URL = 'https://api.india.delta.exchange'
 EXEC_URL = 'https://testnet-api.delta.exchange'
 
-# 🔴 नवीन टेस्टनेट API Key आणि Secret (स्क्रीनशॉटमधील)
+# 🔴 नवीन टेस्टनेट API Key आणि Secret
 API_KEY = 'gBLcvofr2VeLejVHcHAo4ovAA6mJQw'
 API_SECRET = 'o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d'
 
@@ -94,7 +94,8 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
 def test_connection():
   print('--- STARTING DIAGNOSTIC TEST ---', flush=True)
   try:
-    balances = client.get_balances(auth=True)
+    # 🔴 यहाँ से auth=True हटा दिया गया है
+    balances = client.get_balances()
     print(f'✅ Auth & Balance Check Success!', flush=True)
     send_telegram_message(
         f'✅ <b>API Connection Success (Testnet)!</b>\nRender IP:'
@@ -108,15 +109,14 @@ def test_connection():
 
 
 if __name__ == '__main__':
-  # 1. Web Server Start (Render Health Check sathi)
+  # 1. Web Server Start
   threading.Thread(target=run_web_server, daemon=True).start()
 
-  # 5 मिनिटे पूर्ण झाली की नाही याची खात्री करण्यासाठी थोडा वेळ थांबूया
   print(
-      '⏳ Waiting 10 seconds for API key to become fully operational...',
+      '⏳ Waiting 5 seconds for API key to become fully operational...',
       flush=True,
   )
-  time.sleep(10)
+  time.sleep(5)
 
   # 2. Connection Test
   if test_connection():

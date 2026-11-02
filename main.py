@@ -27,22 +27,17 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
-# ============ 🛠️ SERVER TIME SYNC FUNCTION ============
-def get_server_time():
-    try:
-        # डेल्टा सर्व्हरची वेळ मिळवणे
-        r = requests.get(f"{EXEC_URL}/v2/time", timeout=10)
-        if r.status_code == 200:
-            return str(r.json()["result"])
-    except Exception: pass
-    return str(int(time.time() * 1000)) # जर सर्व्हरवरून वेळ न मिळाली तर स्थानिक वेळ
-
+# ============ 🛠️ सर्वात अचूक सिग्नेचर फंक्शन ============
 def generate_signature(secret, method, path, body=None):
-    # 🔴 सिग्नेचरसाठी डेल्टा सर्व्हरचीच वेळ (Timestamp) वापरणे
-    timestamp = get_server_time()
+    # डेल्टाच्या सर्व्हरची अचूक वेळ मिळवणे
+    timestamp = str(int(datetime.now(timezone.utc).timestamp() * 1000))
+    try:
+        r = requests.get(f"{EXEC_URL}/v2/time", timeout=5)
+        if r.status_code == 200:
+            timestamp = str(r.json()["result"])
+    except: pass
     
-    if body is None:
-        body = ""
+    if body is None: body = ""
     
     message = method + timestamp + path + body
     signature = hmac.new(
@@ -69,6 +64,8 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         body_str = json.dumps(payload)
         
         path = "/v2/orders"
+        
+        # सिग्नेचर बरोबर बनवणे
         timestamp, signature = generate_signature(API_SECRET, "POST", path, body_str)
         
         headers = {

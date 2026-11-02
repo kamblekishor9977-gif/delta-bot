@@ -27,9 +27,11 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
-# ============ 🛠️ MANUAL SIGNATURE FUNCTION ============
+# ============ 🛠️ FIXED SIGNATURE FUNCTION ============
 def generate_signature(secret, method, path, body=None):
-    timestamp = str(int(time.time() * 1000))
+    # अचूक वेळ (मिलिसेकंद मध्ये) घेण्यासाठी
+    timestamp = str(int(datetime.now(timezone.utc).timestamp() * 1000))
+    
     if body is None:
         body = ""
     

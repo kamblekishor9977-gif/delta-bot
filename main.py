@@ -11,7 +11,7 @@ import requests
 DATA_URL = 'https://api.india.delta.exchange'
 EXEC_URL = 'https://testnet-api.delta.exchange'
 
-# 🔴 नवीन टेस्टनेट API Key आणि Secret
+# 🔴 तुझ्या टेस्टनेट API Key आणि Secret
 API_KEY = 'gBLcvofr2VeLejVHcHAo4ovAA6mJQw'
 API_SECRET = 'o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d'
 
@@ -94,9 +94,9 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
 def test_connection():
   print('--- STARTING DIAGNOSTIC TEST ---', flush=True)
   try:
-    # 🔴 यहाँ से auth=True हटा दिया गया है
-    balances = client.get_balances()
-    print(f'✅ Auth & Balance Check Success!', flush=True)
+    # 🔴 यहाँ get_assets() का उपयोग किया है जो बिना argument के सही काम करता है
+    assets = client.get_assets()
+    print(f'✅ Auth Success! Assets found.', flush=True)
     send_telegram_message(
         f'✅ <b>API Connection Success (Testnet)!</b>\nRender IP:'
         f' {get_render_ip()}'

@@ -9,9 +9,10 @@ import requests
 
 # ============ CONFIG ============
 DATA_URL = 'https://api.india.delta.exchange'
-EXEC_URL = 'https://testnet-api.delta.exchange'
+# 🔴 तुमची स्क्रीनशॉटनुसार 'demo.delta.exchange' असल्याने हीच URL असली पाहिजे:
+EXEC_URL = 'https://demo-api.delta.exchange'
 
-# 🔴 तुझ्या टेस्टनेट API Key आणि Secret
+# 🔴 तुमच्या डेमो कीज
 API_KEY = 'gBLcvofr2VeLejVHcHAo4ovAA6mJQw'
 API_SECRET = 'o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d'
 
@@ -32,7 +33,7 @@ class SimpleHandler(BaseHTTPRequestHandler):
     self.send_response(200)
     self.end_headers()
     self.wfile.write(
-        b'KK Signal System V3 (Auto Execution Engine) is Active & Running!'
+        b'KK Signal System V3 (Demo Engine) is Active & Running!'
     )
 
   def log_message(self, format, *args):
@@ -68,20 +69,19 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         f'Placing {side} order for {symbol} (ID: {product_id})...', flush=True
     )
 
-    params = {
-        'product_id': product_id,
-        'size': lot_size,
-        'side': side.lower(),
-        'order_type': 'market_order',
-        'bracket_stop_loss_price': str(sl_price),
-        'bracket_take_profit_price': str(tp_price),
-        'bracket_stop_trigger_method': 'last_traded_price',
-    }
+    response = client.place_order(
+        product_id=product_id,
+        size=lot_size,
+        side=side.lower(),
+        order_type='market_order',
+        bracket_stop_loss_price=str(sl_price),
+        bracket_take_profit_price=str(tp_price),
+        bracket_stop_trigger_method='last_traded_price',
+    )
 
-    response = client.request('POST', '/v2/orders', params, auth=True)
     print(f'Order Response: {response}', flush=True)
     send_telegram_message(
-        f'🚀 <b>AUTO TRADE EXECUTED!</b>\nSymbol: <b>{symbol}</b>\nSide:'
+        f'🚀 <b>DEMO TRADE EXECUTED!</b>\nSymbol: <b>{symbol}</b>\nSide:'
         f' <b>{side}</b> (Lot: {lot_size})\nEntry: {entry_price}\nSL:'
         f' {sl_price}\nTP: {tp_price}'
     )
@@ -94,11 +94,10 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
 def test_connection():
   print('--- STARTING DIAGNOSTIC TEST ---', flush=True)
   try:
-    # 🔴 यहाँ get_assets() का उपयोग किया है जो बिना argument के सही काम करता है
     assets = client.get_assets()
     print(f'✅ Auth Success! Assets found.', flush=True)
     send_telegram_message(
-        f'✅ <b>API Connection Success (Testnet)!</b>\nRender IP:'
+        f'✅ <b>API Connection Success (Demo Account)!</b>\nRender IP:'
         f' {get_render_ip()}'
     )
     return True
@@ -112,10 +111,7 @@ if __name__ == '__main__':
   # 1. Web Server Start
   threading.Thread(target=run_web_server, daemon=True).start()
 
-  print(
-      '⏳ Waiting 5 seconds for API key to become fully operational...',
-      flush=True,
-  )
+  print('⏳ Waiting 5 seconds for API key to become operational...', flush=True)
   time.sleep(5)
 
   # 2. Connection Test

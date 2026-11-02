@@ -5,7 +5,7 @@ from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 ग्लोबल डेमो URL (तुमची की demo.delta.exchange वरून बनली आहे)
+# 🔴 ग्लोबल डेमो URL
 EXEC_URL = "https://testnet-api.delta.exchange" 
 
 # 🔴 तुमची शेवटची बनवलेली API Key आणि Secret
@@ -30,6 +30,11 @@ def send_telegram_message(msg):
     p = {"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"}
     try: requests.post(url, json=p, timeout=10)
     except: pass
+
+# 🔴 हे फंक्शन ॲड केलं आहे
+def get_render_ip():
+    try: return requests.get('https://api.ipify.org').text
+    except: return "IP Not Found"
 
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:

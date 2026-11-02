@@ -10,8 +10,9 @@ DATA_URL = "https://api.india.delta.exchange"
 EXEC_URL = "https://testnet-api.delta.exchange"
 
 # 🔴 तुमची नवीन API Key आणि Secret (कॉपी करताना स्पेस नको)
-API_KEY = "r0pCBvQZvaWIGXXD1..." # 🔴 इथे तुमची पूर्ण API Key टाका
-API_SECRET = "तुमचा_API_Secret_इथे_टाका" # 🔴 इथे तुमचा पूर्ण Secret टाका
+API_KEY = "rOpCBvQZvaWIGXXD1WegkERvbK71rN" # 🔴 इथे तुमची पूर्ण API Key टाका
+API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38
+SPDGuLw5nT1bwLFUsI3V" # 🔴 इथे तुमचा पूर्ण Secret टाका
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"

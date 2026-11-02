@@ -4,12 +4,13 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
+# 🟢 रिअल मार्केट डेटा (Candles आणि Live Price) साठी URL (India Mainnet)
 DATA_URL = "https://api.india.delta.exchange"
 
-# 🔴 ग्लोबल डेमो (demo.delta.exchange) साठी URL
-EXEC_URL = "https://testnet-api.delta.exchange"
+# 🔴 भारतीय डेमो (Testnet) ऑर्डर एक्झिक्यूशनसाठी URL
+EXEC_URL = "https://cdn-ind.testnet.deltaex.org"
 
-# 🔴 तुमची नवीन API Key आणि Secret
+# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
 API_KEY = "r0pCBvQZvaWIGXXD1WegkERvbK71rN"  
 API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
 
@@ -51,13 +52,13 @@ def test_connection():
     
     try:
         assets = client.get_assets()
-        print(f"✅ Auth Success! Assets: {assets}", flush=True)
+        print(f"✅ Auth Success! Assets found.", flush=True)
         send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
     except Exception as e:
         print(f"❌ Auth Failed! Error: {e}", flush=True)
         send_telegram_message(f"🚨 <b>API Auth Failed!</b>\nError: {e}\n\n<i>कारणे:</i>\n१. IP व्हाईटलिस्ट केलेली नाही (Render IP: {get_render_ip()})\n२. चुकीची API Key\n३. Trading परवानगी नाही.")
 
-# ============ AUTO EXECUTION FUNCTION (FIXED) ============
+# ============ AUTO EXECUTION FUNCTION ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
         # 🔴 BTCUSD साठी प्रोडक्ट आयडी थेट वापरा (डेमो सर्व्हरवरील get_products() चुकीमुळे)

@@ -6,15 +6,12 @@ from delta_rest_client import DeltaRestClient
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
 
-# 🔴 खालील दोन ओळींपैकी फक्त एक वापरा (जिथून तुम्ही की बनवली आहे ते URL):
-# पर्याय १ (भारतीय डेमो): 
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
-# पर्याय २ (ग्लोबल डेमो - demo.delta.exchange): 
-# EXEC_URL = "https://testnet-api.delta.exchange"
+# 🔴 तुम्ही demo.delta.exchange (ग्लोबल) वरून की बनवली आहे, म्हणून हा URL वापरला आहे:
+EXEC_URL = "https://testnet-api.delta.exchange"
 
-# 🛑 इथे तुमची नवीन API Key आणि Secret पेस्ट करा (कॉपी करताना स्पेस नको)
-API_KEY = "r0pCBvQZvaWlGXXD1WegkERvbK71rN"  
-API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
+# 🔴 तुमची नवीन API Key आणि Secret (कॉपी करताना स्पेस नको)
+API_KEY = "r0pCBvQZvaWIGXXD1..." # 🔴 इथे तुमची पूर्ण API Key टाका
+API_SECRET = "तुमचा_API_Secret_इथे_टाका" # 🔴 इथे तुमचा पूर्ण Secret टाका
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
@@ -53,9 +50,9 @@ def test_connection():
     print(f"🔑 API Key: {API_KEY[:5]}...{API_KEY[-5:]}", flush=True)
     
     try:
-        # १. वॉलेट बॅलन्स तपासणे (यामुळे API Key आणि IP चे प्रमाणीकरण होते)
-        balances = client.get_balances()
-        print(f"✅ Auth Success! Balances: {balances}", flush=True)
+        # १. पोझिशन्स तपासणे (यामुळे API Key आणि IP चे प्रमाणीकरण होते)
+        positions = client.get_positions()
+        print(f"✅ Auth Success! Positions: {positions}", flush=True)
         send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
     except Exception as e:
         print(f"❌ Auth Failed! Error: {e}", flush=True)
@@ -245,7 +242,6 @@ def run_kk_signal_system():
     print(f"🚀 KK Signal System V2 | BTC ONLY | REAL DATA + DEMO TRADES", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | REAL DATA + DEMO TRADES")
     
-    # 🔴 बॉट सुरू होताच डायग्नोस्टिक टेस्ट रन करा
     test_connection()
 
     pos, sl, last_bar, last_pivot_date = load_state()

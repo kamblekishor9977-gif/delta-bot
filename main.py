@@ -1,14 +1,13 @@
 import os, time, json, requests, threading
 from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 ग्लोबल डेमो URL (तुमची की याच सर्व्हरची आहे)
+# 🔴 ग्लोबल डेमो URL
 EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची शेवटची बनवलेली API Key आणि Secret
+# 🔴 तुमची नवीन API Key आणि Secret
 API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
 API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
 
@@ -18,12 +17,6 @@ TELEGRAM_CHAT_ID   = "752964344"
 SYMBOLS            = ["BTCUSD"] 
 RR_TARGETS         = [1, 2, 3, 4, 5]
 MAX_RISK_POINTS    = 500       
-
-client = DeltaRestClient(
-    base_url=EXEC_URL, 
-    api_key=API_KEY,
-    api_secret=API_SECRET
-)
 
 def send_telegram_message(msg):
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
@@ -35,39 +28,58 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
+# ============ 🛠️ DIRECT ORDER FUNCTION (लायब्ररी न वापरता) ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
         product_id = 27 if symbol == "BTCUSD" else None
         print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
-        params = {
+        # API साठी लागणारे डेटा (फक्त इंग्रजी)
+        payload = {
             "product_id": product_id,
             "size": lot_size,
-            "side": side.lower(), 
-            "order_type": "market_order", 
+            "side": side.lower(),
+            "order_type": "market_order",
             "bracket_stop_loss_price": str(sl_price),
-            "bracket_take_profit_price": str(tp_price),
-            "bracket_stop_trigger_method": "last_traded_price"
+            "bracket_take_profit_price": str(tp_price)
         }
         
-        response = client.request("POST", "/v2/orders", params, auth=True)
-        print(f"Order Response: {response}", flush=True)
-        send_telegram_message(f"Auto Executed (TEST)!\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
+        # सर्व्हरला थेट रिक्वेस्ट पाठवणे
+        headers = {
+            "api-key": API_KEY,
+            "Content-Type": "application/json"
+        }
+        
+        response = requests.post(f"{EXEC_URL}/v2/orders", json=payload, headers=headers, timeout=10)
+        
+        # रिस्पॉन्स तपासणे
+        if response.status_code == 200:
+            print(f"Order Success: {response.json()}", flush=True)
+            send_telegram_message(f"⚡ <b>Auto Executed!</b>\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
+        else:
+            print(f"Order Failed: {response.text}", flush=True)
+            send_telegram_message(f"❌ Auto Execution Failed!\n{response.text}")
+            
     except Exception as e:
-        error_msg = f"Auto Execution Error: {e}"
-        print(error_msg, flush=True)
-        send_telegram_message(error_msg)
+        print(f"Auto Execution Error: {e}", flush=True)
+        send_telegram_message(f"❌ Auto Execution Error: {e}")
 
 def test_connection():
     print("--- STARTING DIAGNOSTIC TEST ---", flush=True)
     try:
-        assets = client.get_assets()
-        print(f"Auth Success! Assets found.", flush=True)
-        send_telegram_message(f"API Connection Success!\nRender IP: {get_render_ip()}")
-        return True
+        headers = {"api-key": API_KEY}
+        response = requests.get(f"{EXEC_URL}/v2/assets", headers=headers, timeout=10)
+        if response.status_code == 200:
+            print("Auth Success!", flush=True)
+            send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
+            return True
+        else:
+            print(f"Auth Failed: {response.text}", flush=True)
+            send_telegram_message(f"🚨 <b>API Auth Failed!</b>\n{response.text}")
+            return False
     except Exception as e:
-        print(f"Auth Failed! Error: {e}", flush=True)
-        send_telegram_message(f"API Auth Failed!\nError: {e}")
+        print(f"Auth Error: {e}", flush=True)
+        send_telegram_message(f"🚨 Auth Error: {e}")
         return False
 
 if __name__ == "__main__":

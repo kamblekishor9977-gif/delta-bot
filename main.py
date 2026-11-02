@@ -4,15 +4,17 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
-# 🟢 रिअल मार्केट डेटा (Candles आणि Live Price) साठी URL
 DATA_URL = "https://api.india.delta.exchange"
 
-# 🔴 डेमो (Testnet) ऑर्डर एक्झिक्यूशनसाठी URL
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org"
+# 🔴 खालील दोन ओळींपैकी फक्त एक वापरा (जिथून तुम्ही की बनवली आहे ते URL):
+# पर्याय १ (भारतीय डेमो): 
+EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
+# पर्याय २ (ग्लोबल डेमो - demo.delta.exchange): 
+# EXEC_URL = "https://testnet-api.delta.exchange"
 
-# 🔴 डेमो अकाऊंटच्या API Keys
-API_KEY = "ljnX7WOxTuNw9VFBKTCzncIsnnXSXi"  
-API_SECRET = "lmf5ZsB7ivZ6RZrmF2kwklQgCpI4BBZjhZK7QVfj6z358QYCnYWog5oOZA1z" 
+# 🛑 इथे तुमची नवीन API Key आणि Secret पेस्ट करा (कॉपी करताना स्पेस नको)
+API_KEY = "r0pCBvQZvaWlGXXD1WegkERvbK71rN"  
+API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
@@ -23,18 +25,13 @@ CANDLE_RESOLUTION  = "5m"
 LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
 SL_BUFFER_PCT      = 0.0       
-
-# 🔴 जास्तीत जास्त रिस्क (पॉइंट्समध्ये) - यापेक्षा जास्त अंतर असल्यास ट्रेड नाही
 MAX_RISK_POINTS    = 500       
-
-# 🔴 जुना ट्रेड SL/TP लागेपर्यंत सुरू ठेवायचा आहे
 RESET_ON_NEW_DAY   = False      
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
 BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300)
 
-# Delta Client Initialize
 client = DeltaRestClient(
     base_url=EXEC_URL, 
     api_key=API_KEY,
@@ -48,7 +45,23 @@ def get_render_ip():
     except:
         return "IP Not Found"
 
-# ============ AUTO EXECUTION FUNCTION (FIXED) ============
+# ============ 🛠️ DIAGNOSTIC TEST FUNCTION ============
+def test_connection():
+    print("🧪 --- STARTING DIAGNOSTIC TEST ---", flush=True)
+    print(f"🔗 Using URL: {EXEC_URL}", flush=True)
+    print(f"🌐 Server IP: {get_render_ip()}", flush=True)
+    print(f"🔑 API Key: {API_KEY[:5]}...{API_KEY[-5:]}", flush=True)
+    
+    try:
+        # १. वॉलेट बॅलन्स तपासणे (यामुळे API Key आणि IP चे प्रमाणीकरण होते)
+        balances = client.get_balances()
+        print(f"✅ Auth Success! Balances: {balances}", flush=True)
+        send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")
+    except Exception as e:
+        print(f"❌ Auth Failed! Error: {e}", flush=True)
+        send_telegram_message(f"🚨 <b>API Auth Failed!</b>\nError: {e}\n\n<i>कारणे:</i>\n१. IP व्हाईटलिस्ट केलेली नाही (Render IP: {get_render_ip()})\n२. चुकीची API Key\n३. Trading परवानगी नाही.")
+
+# ============ AUTO EXECUTION FUNCTION ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
         products = client.get_products()
@@ -64,18 +77,16 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
 
         print(f"⏳ Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
-        # 🔴 थेट API रिक्वेस्टसाठी पॅरामीटर्स (लायब्ररीची एरर टाळण्यासाठी)
         params = {
             "product_id": product_id,
             "size": lot_size,
-            "side": side.lower(),  # 'buy' किंवा 'sell'
+            "side": side.lower(), 
             "order_type": "market_order", 
             "bracket_stop_loss_price": str(sl_price),
             "bracket_take_profit_price": str(tp_price),
-            "bracket_stop_trigger_method": "last_traded_price" # SL लागण्याची पद्धत
+            "bracket_stop_trigger_method": "last_traded_price"
         }
         
-        # डेल्टा एक्सचेंज API वर थेट POST रिक्वेस्ट
         response = client.request("POST", "/v2/orders", params, auth=True)
         
         print(f"✅ Order Response: {response}", flush=True)
@@ -125,7 +136,7 @@ def send_telegram_message(msg):
         except Exception as e:
             print(f"Telegram Retry ({i+1}/3): {e}", flush=True); time.sleep(2)
 
-# ============ DATA FETCH (REAL MAINNET DATA) ============
+# ============ DATA FETCH ============
 def fetch_candles(symbol, resolution, start_ts, end_ts, limit=500):
     url = f"{DATA_URL}/v2/history/candles"
     params = {"resolution": resolution, "symbol": symbol, "start": start_ts, "end": end_ts, "limit": limit}
@@ -234,7 +245,8 @@ def run_kk_signal_system():
     print(f"🚀 KK Signal System V2 | BTC ONLY | REAL DATA + DEMO TRADES", flush=True)
     send_telegram_message(f"🚀 <b>KK Signal System V2 (BTC ONLY)</b> Started | REAL DATA + DEMO TRADES")
     
-    print(f"🚨 RENDER SERVER IP IS: {get_render_ip()}", flush=True)
+    # 🔴 बॉट सुरू होताच डायग्नोस्टिक टेस्ट रन करा
+    test_connection()
 
     pos, sl, last_bar, last_pivot_date = load_state()
     entry_map    = {s: None for s in SYMBOLS}
@@ -276,7 +288,6 @@ def run_kk_signal_system():
                 bar_time   = int(cur_bar["time"])
                 live_price = fetch_live_price(sym) or float(cur_bar["close"])
 
-                # जुना ट्रेड ओपन असेल तर तो SL/TP लागेपर्यंत मॉनिटर करत राहील
                 if pos[sym] != 0 and sl[sym] is not None:
                     hit = (pos[sym]==1 and live_price <= sl[sym]) or (pos[sym]==-1 and live_price >= sl[sym])
                     if hit:
@@ -312,11 +323,10 @@ def run_kk_signal_system():
                     risk = abs(entry - stop)
 
                     if risk > 0:
-                        # 🔴 जर रिस्क ५०० पेक्षा जास्त असेल तर सिग्नल सोडून द्या
                         if risk > MAX_RISK_POINTS:
                             print(f"⚠️ Signal Ignored: Risk ({risk}) is greater than {MAX_RISK_POINTS} points.", flush=True)
                             send_telegram_message(f"⚠️ <b>Signal Ignored (High Risk)!</b>\nSymbol: <b>{sym}</b>\nRisk: {risk} points\n(Max Allowed: {MAX_RISK_POINTS})")
-                            continue # पुढच्या कँडलकडे जा
+                            continue 
 
                         if typ == "BUY":
                             pos[sym], sl[sym], entry_map[sym] = 1, stop, entry
@@ -330,7 +340,6 @@ def run_kk_signal_system():
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
-                            # 🔴 Auto Execution (DEMO) - 2 Lots
                             execute_trade(sym, "BUY", entry, stop, tg[0], lot_size=1)
                             time.sleep(2)
                             execute_trade(sym, "BUY", entry, stop, tg[1], lot_size=1)
@@ -347,7 +356,6 @@ def run_kk_signal_system():
                                 f"━━━━━━━━━━━━━━━━━━━━\n"
                                 + "\n".join(f"🎯 <b>Target 1:{rr}</b> ➜ <code>{t}</code>" for rr,t in zip(RR_TARGETS, tg)))
                             
-                            # 🔴 Auto Execution (DEMO) - 2 Lots
                             execute_trade(sym, "SELL", entry, stop, tg[0], lot_size=1)
                             time.sleep(2)
                             execute_trade(sym, "SELL", entry, stop, tg[1], lot_size=1)

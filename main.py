@@ -5,12 +5,12 @@ from delta_rest_client import DeltaRestClient
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 ग्लोबल डेमो URL (तुमची की याच सर्व्हरशी जुळते)
-EXEC_URL = "https://testnet-api.delta.exchange" 
+# 🔴 भारतीय डेमो URL (तुमची की याच सर्व्हरशी जुळते)
+EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
 
-# 🔴 नवीन बनवलेली की इथे टाका
-API_KEY = "gBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
-API_SECRET = "o8FZOopb4156MZFmxlftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
+# 🔴 तुमची नवीन API Key आणि Secret
+API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
+API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
@@ -40,7 +40,6 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         product_id = 27 if symbol == "BTCUSD" else None
         print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
-        # फक्त इंग्रजी अक्षरे (कोणतेही इमोजी नाहीत)
         params = {
             "product_id": product_id,
             "size": lot_size,

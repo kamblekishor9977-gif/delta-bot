@@ -1,90 +1,116 @@
-import os, time, json, requests, threading
 from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
+import json
+import os
+import threading
+import time
 from delta_rest_client import DeltaRestClient
+import requests
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 ग्लोबल डेमो URL
-EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची शेवटची बनवलेली API Key आणि Secret
-API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"  
-API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d" 
+# 🔴 डेमो/टेस्टनेटसाठी हीच URL असली पाहिजे:
+EXEC_URL = "https://testnet-api.delta.exchange"
+
+# 🔴 तुमच्या डेमो कीज (ज्या तू स्क्रीनशॉटमध्ये दिल्यात)
+API_KEY = "qBLcvofr2VeLejVHcHAo4ovAA6mJQw"
+API_SECRET = "o8FZOopb4156MZFmxIftafndEmZoQB5aJ8G8bWghcPQHY41M9hoMuxunse8d"
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
-TELEGRAM_CHAT_ID   = "752964344"
+TELEGRAM_CHAT_ID = "752964344"
 
-SYMBOLS            = ["BTCUSD"] 
-RR_TARGETS         = [1, 2, 3, 4, 5]
-MAX_RISK_POINTS    = 500       
+SYMBOLS = ["BTCUSD"]
+RR_TARGETS = [1, 2, 3, 4, 5]
+MAX_RISK_POINTS = 500
 
 client = DeltaRestClient(
-    base_url=EXEC_URL, 
-    api_key=API_KEY,
-    api_secret=API_SECRET
+    base_url=EXEC_URL, api_key=API_KEY, api_secret=API_SECRET
 )
 
-def send_telegram_message(msg):
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-    p = {"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"}
-    try: requests.post(url, json=p, timeout=10)
-    except: pass
 
-# 🔴 हे फंक्शन ॲड केलं आहे
+def send_telegram_message(msg):
+  url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+  p = {"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"}
+  try:
+    requests.post(url, json=p, timeout=10)
+  except:
+    pass
+
+
 def get_render_ip():
-    try: return requests.get('https://api.ipify.org').text
-    except: return "IP Not Found"
+  try:
+    return requests.get("https://api.ipify.org").text
+  except:
+    return "IP Not Found"
+
 
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
-    try:
-        product_id = 27 if symbol == "BTCUSD" else None
-        print(f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
-        
-        params = {
-            "product_id": product_id,
-            "size": lot_size,
-            "side": side.lower(), 
-            "order_type": "market_order", 
-            "bracket_stop_loss_price": str(sl_price),
-            "bracket_take_profit_price": str(tp_price),
-            "bracket_stop_trigger_method": "last_traded_price"
-        }
-        
-        response = client.request("POST", "/v2/orders", params, auth=True)
-        print(f"Order Response: {response}", flush=True)
-        send_telegram_message(f"Auto Executed (TEST)!\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
-    except Exception as e:
-        error_msg = f"Auto Execution Error: {e}"
-        print(error_msg, flush=True)
-        send_telegram_message(error_msg)
+  try:
+    product_id = 27 if symbol == "BTCUSD" else None
+    print(
+        f"Placing {side} order for {symbol} (ID: {product_id})...", flush=True
+    )
+
+    params = {
+        "product_id": product_id,
+        "size": lot_size,
+        "side": side.lower(),
+        "order_type": "market_order",
+        "bracket_stop_loss_price": str(sl_price),
+        "bracket_take_profit_price": str(tp_price),
+        "bracket_stop_trigger_method": "last_traded_price",
+    }
+
+    response = client.request("POST", "/v2/orders", params, auth=True)
+    print(f"Order Response: {response}", flush=True)
+    send_telegram_message(
+        f"Auto Executed (TESTNET)!\n{symbol} {side} (Lot:"
+        f" {lot_size})\nSL: {sl_price} | TP: {tp_price}"
+    )
+  except Exception as e:
+    error_msg = f"Auto Execution Error: {e}"
+    print(error_msg, flush=True)
+    send_telegram_message(error_msg)
+
 
 def test_connection():
-    print("--- STARTING DIAGNOSTIC TEST ---", flush=True)
-    try:
-        assets = client.get_assets()
-        print(f"Auth Success! Assets found.", flush=True)
-        send_telegram_message(f"API Connection Success!\nRender IP: {get_render_ip()}")
-        return True
-    except Exception as e:
-        print(f"Auth Failed! Error: {e}", flush=True)
-        send_telegram_message(f"API Auth Failed!\nError: {e}")
-        return False
+  print("--- STARTING DIAGNOSTIC TEST ---", flush=True)
+  try:
+    assets = client.get_assets()
+    print(f"Auth Success! Assets found.", flush=True)
+    send_telegram_message(
+        f"API Connection Success (Testnet)!\nRender IP: {get_render_ip()}"
+    )
+    return True
+  except Exception as e:
+    print(f"Auth Failed! Error: {e}", flush=True)
+    send_telegram_message(f"API Auth Failed!\nError: {e}")
+    return False
+
 
 if __name__ == "__main__":
-    if test_connection():
-        live_price = float(requests.get(f"{DATA_URL}/v2/tickers/BTCUSD").json()["result"]["close"])
-        print(f"FORCE TEST TRADE! Current Price: {live_price}", flush=True)
-        
-        side = "BUY"
-        entry = live_price
-        stop = round(entry - 500, 2)
-        risk = abs(entry - stop)
-        tg = [round(entry + risk*rr, 2) for rr in RR_TARGETS]
+  if test_connection():
+    live_price = float(
+        requests.get(f"{DATA_URL}/v2/tickers/BTCUSD")
+        .json()
+        ["result"]["close"]
+    )
+    print(f"FORCE TEST TRADE! Current Price: {live_price}", flush=True)
 
-        print(f"TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}", flush=True)
-        execute_trade("BTCUSD", side, entry, stop, tg[0], lot_size=1)
-        time.sleep(2)
-        execute_trade("BTCUSD", side, entry, stop, tg[1], lot_size=1)
-    else:
-        print("Cannot place trade. Fix API Key/IP first.", flush=True)
+    side = "BUY"
+    entry = live_price
+    stop = round(entry - 500, 2)
+    risk = abs(entry - stop)
+    tg = [round(entry + risk * rr, 2) for rr in RR_TARGETS]
+
+    print(
+        f"TEST BUY @ {entry} | SL:{stop} | Target 1: {tg[0]}",
+        flush=True,
+    )
+    execute_trade("BTCUSD", side, entry, stop, tg[0], lot_size=1)
+    time.sleep(2)
+    execute_trade("BTCUSD", side, entry, stop, tg[1], lot_size=1)
+  else:
+    print("Cannot place trade. Fix API Key/IP first.", flush=True)
+      

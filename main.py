@@ -6,13 +6,12 @@ from delta_rest_client import DeltaRestClient
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
 
-# 🔴 तुम्ही demo.delta.exchange (ग्लोबल) वरून की बनवली आहे, म्हणून हा URL वापरला आहे:
+# 🔴 ग्लोबल डेमो (demo.delta.exchange) साठी URL
 EXEC_URL = "https://testnet-api.delta.exchange"
 
-# 🔴 तुमची नवीन API Key आणि Secret (कॉपी करताना स्पेस नको)
-API_KEY = "rOpCBvQZvaWIGXXD1WegkERvbK71rN" # 🔴 इथे तुमची पूर्ण API Key टाका
-API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38
-SPDGuLw5nT1bwLFUsI3V" # 🔴 इथे तुमचा पूर्ण Secret टाका
+# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+API_KEY = "r0pCBvQZvaWIGXXD1WegkERvbK71rN"  
+API_SECRET = "VLCnsPvjUdj8QtC3fGTNZXifKix3XQyeCiRD1t38SPDGuLw5nT1bwLFUsl3V" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
@@ -51,7 +50,7 @@ def test_connection():
     print(f"🔑 API Key: {API_KEY[:5]}...{API_KEY[-5:]}", flush=True)
     
     try:
-        # १. पोझिशन्स तपासणे (यामुळे API Key आणि IP चे प्रमाणीकरण होते)
+        # पोझिशन्स तपासणे (यामुळे API Key आणि IP चे प्रमाणीकरण होते)
         positions = client.get_positions()
         print(f"✅ Auth Success! Positions: {positions}", flush=True)
         send_telegram_message(f"✅ <b>API Connection Success!</b>\nRender IP: {get_render_ip()}")

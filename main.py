@@ -24,16 +24,17 @@ LOOKBACK_CANDLES   = 10
 RR_TARGETS         = [1, 2, 3, 4, 5]
 SL_BUFFER_PCT      = 0.0       
 
-# 🔴 नवीन बदल: जास्तीत जास्त रिस्क (पॉइंट्समध्ये)
+# 🔴 जास्तीत जास्त रिस्क (पॉइंट्समध्ये) - यापेक्षा जास्त अंतर असल्यास ट्रेड नाही
 MAX_RISK_POINTS    = 500       
 
+# 🔴 जुना ट्रेड SL/TP लागेपर्यंत सुरू ठेवायचा आहे
 RESET_ON_NEW_DAY   = False      
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
 BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300)
 
-# Delta Client Initialize (ट्रेड्स फक्त डेमोवर जातील)
+# Delta Client Initialize
 client = DeltaRestClient(
     base_url=EXEC_URL, 
     api_key=API_KEY,
@@ -47,7 +48,7 @@ def get_render_ip():
     except:
         return "IP Not Found"
 
-# ============ AUTO EXECUTION FUNCTION (DEMO) ============
+# ============ AUTO EXECUTION FUNCTION (FIXED) ============
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
     try:
         products = client.get_products()
@@ -63,16 +64,21 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
 
         print(f"⏳ Placing {side} order for {symbol} (ID: {product_id})...", flush=True)
         
-        order = client.place_order(
-            product_id=product_id,
-            size=lot_size,
-            side=side.lower(),
-            order_type='market_order', 
-            bracket_stop_loss_price=str(sl_price),
-            bracket_take_profit_price=str(tp_price)
-        )
+        # 🔴 थेट API रिक्वेस्टसाठी पॅरामीटर्स (लायब्ररीची एरर टाळण्यासाठी)
+        params = {
+            "product_id": product_id,
+            "size": lot_size,
+            "side": side.lower(),  # 'buy' किंवा 'sell'
+            "order_type": "market_order", 
+            "bracket_stop_loss_price": str(sl_price),
+            "bracket_take_profit_price": str(tp_price),
+            "bracket_stop_trigger_method": "last_traded_price" # SL लागण्याची पद्धत
+        }
         
-        print(f"✅ Order Response: {order}", flush=True)
+        # डेल्टा एक्सचेंज API वर थेट POST रिक्वेस्ट
+        response = client.request("POST", "/v2/orders", params, auth=True)
+        
+        print(f"✅ Order Response: {response}", flush=True)
         send_telegram_message(f"⚡ <b>Auto Executed (DEMO)!</b>\n{symbol} {side} (Lot: {lot_size})\nSL: {sl_price} | TP: {tp_price}")
             
     except Exception as e:
@@ -306,7 +312,7 @@ def run_kk_signal_system():
                     risk = abs(entry - stop)
 
                     if risk > 0:
-                        # 🔴 नवीन बदल: जर रिस्क ५०० पेक्षा जास्त असेल तर सिग्नल सोडून द्या
+                        # 🔴 जर रिस्क ५०० पेक्षा जास्त असेल तर सिग्नल सोडून द्या
                         if risk > MAX_RISK_POINTS:
                             print(f"⚠️ Signal Ignored: Risk ({risk}) is greater than {MAX_RISK_POINTS} points.", flush=True)
                             send_telegram_message(f"⚠️ <b>Signal Ignored (High Risk)!</b>\nSymbol: <b>{sym}</b>\nRisk: {risk} points\n(Max Allowed: {MAX_RISK_POINTS})")

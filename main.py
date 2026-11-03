@@ -6,7 +6,6 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 DATA_URL = "https://api.india.delta.exchange"
 EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची API Key आणि Secret
 API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
 API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
 
@@ -27,15 +26,10 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
-# ============ 🛠️ सर्वात अचूक सिग्नेचर फंक्शन ============
+# ============ 🛠️ दुरुस्त केलेले सिग्नेचर फंक्शन ============
 def generate_signature(secret, method, path, body=None):
-    # 🔴 डेल्टाच्या सर्व्हरची अचूक वेळ (Server Time) मिळवणे
-    timestamp = str(int(datetime.now(timezone.utc).timestamp() * 1000))
-    try:
-        r = requests.get(f"{EXEC_URL}/v2/time", timeout=5)
-        if r.status_code == 200:
-            timestamp = str(r.json()["result"])
-    except: pass
+    # 🔴 वेळ फक्त सेकंदांमध्ये (मिलिसेकंद नाही)
+    timestamp = str(int(time.time()))
     
     if body is None: body = ""
     
@@ -64,7 +58,6 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         body_str = json.dumps(payload)
         
         path = "/v2/orders"
-        
         timestamp, signature = generate_signature(API_SECRET, "POST", path, body_str)
         
         headers = {

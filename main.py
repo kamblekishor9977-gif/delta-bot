@@ -4,10 +4,9 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 ग्लोबल डेमो URL
 EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+# 🔴 तुमची नवीन API Key आणि Secret
 API_KEY = "vHIWqAzbykq0FCvYduwG3hGrak1TnB"  
 API_SECRET = "dI3pgTlvh9H6jREzfLkBsHiGvqZINbFMRgt0Hr1AVhfCugY2oazwUWwVPwMX" 
 
@@ -28,7 +27,6 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
-# ============ 🛠️ सिग्नेचर फंक्शन ============
 def generate_signature(secret, method, path, body=None):
     timestamp = str(int(time.time()))
     if body is None: body = ""
@@ -87,6 +85,10 @@ def test_connection():
         return False
 
 if __name__ == "__main__":
+    # 🔴 सर्व्हर झोपू नये म्हणून वेब सर्व्हर सुरू करणे
+    threading.Thread(target=lambda: HTTPServer(('0.0.0.0', int(os.environ.get("PORT", 10000))), BaseHTTPRequestHandler).serve_forever(), daemon=True).start()
+    
+    # 🔴 जुना कोड डिलीट करून इथून पुढचा कोड वापरा
     if test_connection():
         live_price = float(requests.get(f"{DATA_URL}/v2/tickers/BTCUSD").json()["result"]["close"])
         print(f"FORCE TEST TRADE! Current Price: {live_price}", flush=True)

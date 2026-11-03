@@ -29,7 +29,7 @@ def get_render_ip():
 
 # ============ 🛠️ सर्वात अचूक सिग्नेचर फंक्शन ============
 def generate_signature(secret, method, path, body=None):
-    # डेल्टाच्या सर्व्हरची अचूक वेळ मिळवणे
+    # 🔴 डेल्टाच्या सर्व्हरची अचूक वेळ (Server Time) मिळवणे
     timestamp = str(int(datetime.now(timezone.utc).timestamp() * 1000))
     try:
         r = requests.get(f"{EXEC_URL}/v2/time", timeout=5)
@@ -65,7 +65,6 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         
         path = "/v2/orders"
         
-        # सिग्नेचर बरोबर बनवणे
         timestamp, signature = generate_signature(API_SECRET, "POST", path, body_str)
         
         headers = {

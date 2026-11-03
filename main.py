@@ -4,12 +4,12 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-# 🔴 भारतीय डेमो (India Testnet) साठी अधिकृत URL
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
+# 🔴 ग्लोबल डेमो URL
+EXEC_URL = "https://testnet-api.delta.exchange" 
 
-# 🔴 तुमची API Key आणि Secret (जी तुम्ही testnet.delta.exchange वरून बनवली आहे)
-API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
-API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
+# 🔴 तुमची नवीन API Key आणि Secret (स्क्रीनशॉट मधून)
+API_KEY = "vHIWqAzbykq0FCvYduwG3hGrak1TnB"  
+API_SECRET = "dI3pgTlvh9H6jREzfLkBsHiGvqZINbFMRgt0Hr1AVhfCugY2oazwUWwVPwMX" 
 
 TELEGRAM_BOT_TOKEN = "8895941463:AAF8I7ZgfDqcO8AlEdo_4JW8oup4JsnckPY"
 TELEGRAM_CHAT_ID   = "752964344"
@@ -28,9 +28,9 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
+# ============ 🛠️ सिग्नेचर फंक्शन ============
 def generate_signature(secret, method, path, body=None):
-    # वेळ सेकंदांमध्ये (जे delta-rest-client मध्ये चुकत होतं)
-    timestamp = str(int(time.time())) 
+    timestamp = str(int(time.time()))
     if body is None: body = ""
     message = method + timestamp + path + body
     signature = hmac.new(secret.encode('utf-8'), message.encode('utf-8'), hashlib.sha256).hexdigest()

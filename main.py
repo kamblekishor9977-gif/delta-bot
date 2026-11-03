@@ -4,8 +4,10 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"
-EXEC_URL = "https://testnet-api.delta.exchange" 
+# 🔴 भारतीय डेमो (India Testnet) साठी अधिकृत URL
+EXEC_URL = "https://cdn-ind.testnet.deltaex.org" 
 
+# 🔴 तुमची API Key आणि Secret (जी तुम्ही testnet.delta.exchange वरून बनवली आहे)
 API_KEY = "NORIVpHcccHPHVapHspKEZfLlkdMd"  
 API_SECRET = "G3M3mFj5ECHZg6spYFIR88QEME8p6u2vfYb8IAeWFB1SO4Yx2Ay2ppNZ8C1H" 
 
@@ -26,20 +28,12 @@ def get_render_ip():
     try: return requests.get('https://api.ipify.org').text
     except: return "IP Not Found"
 
-# ============ 🛠️ दुरुस्त केलेले सिग्नेचर फंक्शन ============
 def generate_signature(secret, method, path, body=None):
-    # 🔴 वेळ फक्त सेकंदांमध्ये (मिलिसेकंद नाही)
-    timestamp = str(int(time.time()))
-    
+    # वेळ सेकंदांमध्ये (जे delta-rest-client मध्ये चुकत होतं)
+    timestamp = str(int(time.time())) 
     if body is None: body = ""
-    
     message = method + timestamp + path + body
-    signature = hmac.new(
-        secret.encode('utf-8'),
-        message.encode('utf-8'),
-        hashlib.sha256
-    ).hexdigest()
-    
+    signature = hmac.new(secret.encode('utf-8'), message.encode('utf-8'), hashlib.sha256).hexdigest()
     return timestamp, signature
 
 def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
@@ -56,17 +50,10 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
             "bracket_take_profit_price": str(tp_price)
         }
         body_str = json.dumps(payload)
-        
         path = "/v2/orders"
         timestamp, signature = generate_signature(API_SECRET, "POST", path, body_str)
         
-        headers = {
-            "api-key": API_KEY,
-            "timestamp": timestamp,
-            "signature": signature,
-            "Content-Type": "application/json"
-        }
-        
+        headers = {"api-key": API_KEY, "timestamp": timestamp, "signature": signature, "Content-Type": "application/json"}
         response = requests.post(f"{EXEC_URL}{path}", data=body_str, headers=headers, timeout=10)
         
         if response.status_code == 200:
@@ -75,7 +62,6 @@ def execute_trade(symbol, side, entry_price, sl_price, tp_price, lot_size=1):
         else:
             print(f"Order Failed: {response.text}", flush=True)
             send_telegram_message(f"❌ Order Failed!\n{response.text}")
-            
     except Exception as e:
         print(f"Auto Execution Error: {e}", flush=True)
         send_telegram_message(f"❌ Auto Execution Error: {e}")
@@ -85,13 +71,7 @@ def test_connection():
     try:
         path = "/v2/assets"
         timestamp, signature = generate_signature(API_SECRET, "GET", path)
-        
-        headers = {
-            "api-key": API_KEY,
-            "timestamp": timestamp,
-            "signature": signature
-        }
-        
+        headers = {"api-key": API_KEY, "timestamp": timestamp, "signature": signature}
         response = requests.get(f"{EXEC_URL}{path}", headers=headers, timeout=10)
         if response.status_code == 200:
             print("Auth Success!", flush=True)

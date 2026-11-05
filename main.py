@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
-DATA_URL = "https://api.india.delta.exchange"        # candles + pivots (production data, matches your chart)
+DATA_URL = "https://api.india.delta.exchange"        # candles + pivots (production data)
 EXEC_URL = "https://cdn-ind.testnet.deltaex.org"     # orders (testnet / demo account)
 
 # All secrets come from Render Environment Variables
@@ -12,20 +12,28 @@ API_SECRET         = os.environ.get("DELTA_API_SECRET", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID   = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
-SYMBOL             = "BTCUSD"
-CANDLE_RESOLUTION  = "5m"
+# Per-symbol settings
+# lots     = total entry size
+# tp_lots  = lots closed at the 1:1 target (remaining lots: manual exit)
+# max_risk = skip trade if |price - SL| is bigger (in points)
+# tf       = candle timeframe used for signals
+SYMBOLS = {
+    "BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 500, "tf": "5m"},
+    "ETHUSD":  {"lots": 4, "tp_lots": 2, "max_risk": 25,  "tf": "15m"},
+    "XAUTUSD": {"lots": 4, "tp_lots": 1, "max_risk": 15,  "tf": "15m"},
+}
+
 LOOKBACK_CANDLES   = 10
-TOTAL_LOTS         = 2        # entry size (1 lot = 0.001 BTC)
-TP_LOTS            = 1        # lots closed at the 1:1 target
 RR_TP              = 1        # TP = entry +/- (risk * RR_TP)
-MAX_RISK_POINTS    = 500      # skip trade if |entry - SL| is bigger
 SL_BUFFER_PCT      = 0.0
 MAX_SIGNAL_AGE_SEC = 150      # ignore a signal candle that closed too long ago
 LOOP_SECONDS       = 60
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
-BAR_SECONDS = RES_SECONDS.get(CANDLE_RESOLUTION, 300)
+
+def bar_seconds(symbol):
+    return RES_SECONDS.get(SYMBOLS[symbol]["tf"], 300)
 
 # ============ WEB SERVER ============
 class SimpleHandler(BaseHTTPRequestHandler):
@@ -93,9 +101,9 @@ def fetch_exec_price(symbol):
             res = r.json().get("result") or {}
             p = res.get("mark_price") or res.get("close")
             return float(p) if p else None
-        print(f"Ticker HTTP {r.status_code}: {r.text[:200]}", flush=True)
+        print(f"[{symbol}] Ticker HTTP {r.status_code}: {r.text[:200]}", flush=True)
     except Exception as e:
-        print(f"Ticker error: {type(e).__name__}", flush=True)
+        print(f"[{symbol}] Ticker error: {type(e).__name__}", flush=True)
     return None
 
 def get_position(product_id):
@@ -135,21 +143,21 @@ def cancel_all_orders(product_id):
     except Exception as e:
         print(f"Cancel orders error: {type(e).__name__}", flush=True)
 
-def close_position(product_id, size):
+def close_position(symbol, product_id, size):
     side = "sell" if size > 0 else "buy"
     payload = {"product_id": product_id, "size": abs(size), "side": side,
                "order_type": "market_order", "reduce_only": "true"}
     try:
         r = api("POST", "/v2/orders", payload=payload)
         if r.status_code == 200:
-            print(f"Position closed: {r.text[:200]}", flush=True)
+            print(f"[{symbol}] Position closed: {r.text[:200]}", flush=True)
             cancel_all_orders(product_id)
             return True
-        print(f"Close failed: {r.text}", flush=True)
-        send_telegram_message(f"Close position FAILED!\n{r.text[:300]}")
+        print(f"[{symbol}] Close failed: {r.text}", flush=True)
+        send_telegram_message(f"{symbol}: Close position FAILED!\n{r.text[:300]}")
     except Exception as e:
-        print(f"Close error: {type(e).__name__}", flush=True)
-        send_telegram_message(f"Close position error: {type(e).__name__}")
+        print(f"[{symbol}] Close error: {type(e).__name__}", flush=True)
+        send_telegram_message(f"{symbol}: Close position error: {type(e).__name__}")
     return False
 
 # ============ DATA FETCH (production candles) ============
@@ -162,9 +170,9 @@ def fetch_candles(symbol, resolution, start_ts, end_ts):
             data = r.json().get("result", []) or []
             data.sort(key=lambda x: int(x["time"]))
             return data
-        print(f"Candles HTTP {r.status_code}: {r.text[:200]}", flush=True)
+        print(f"[{symbol}] Candles HTTP {r.status_code}: {r.text[:200]}", flush=True)
     except Exception as e:
-        print(f"Candles error: {type(e).__name__}", flush=True)
+        print(f"[{symbol}] Candles error: {type(e).__name__}", flush=True)
     return []
 
 def fetch_prev_daily_ohlc(symbol):
@@ -182,11 +190,13 @@ def fetch_prev_daily_ohlc(symbol):
     return None
 
 def fetch_recent_closed(symbol):
+    tf = SYMBOLS[symbol]["tf"]
+    bar_s = bar_seconds(symbol)
     end = int(time.time())
-    start = end - (LOOKBACK_CANDLES * BAR_SECONDS * 2)
+    start = end - (LOOKBACK_CANDLES * bar_s * 2)
     now = int(time.time())
-    candles = fetch_candles(symbol, CANDLE_RESOLUTION, start, end)
-    return [c for c in candles if int(c["time"]) + BAR_SECONDS <= now]
+    candles = fetch_candles(symbol, tf, start, end)
+    return [c for c in candles if int(c["time"]) + bar_s <= now]
 
 # ============ PIVOT LOGIC (unchanged) ============
 def calculate_pivots(h, l, c):
@@ -256,78 +266,85 @@ def apply_buffer(sl, side):
     return sl*(1-SL_BUFFER_PCT/100) if side=="BUY" else sl*(1+SL_BUFFER_PCT/100)
 
 # ============ ORDER EXECUTION ============
-def execute_signal(product_id, tick, typ, raw_sl, reason):
-    price = fetch_exec_price(SYMBOL)
+def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
+    cfg = SYMBOLS[symbol]
+    total_lots = cfg["lots"]
+    tp_lots    = cfg["tp_lots"]
+    max_risk   = cfg["max_risk"]
+
+    price = fetch_exec_price(symbol)
     if price is None:
-        send_telegram_message(f"Signal {typ} skipped: testnet price not available.")
+        send_telegram_message(f"{symbol}: Signal {typ} skipped: testnet price not available.")
         return
 
     stop = round_to_tick(apply_buffer(raw_sl, typ), tick)
     risk = (price - stop) if typ == "BUY" else (stop - price)
 
     if risk <= 0:
-        send_telegram_message(f"{typ} signal skipped: SL {stop} is on the wrong side of testnet price {price}.")
-        print(f"Skipped: SL {stop} wrong side of {price}", flush=True)
+        send_telegram_message(f"{symbol}: {typ} signal skipped: SL {stop} is on the wrong side of testnet price {price}.")
+        print(f"[{symbol}] Skipped: SL {stop} wrong side of {price}", flush=True)
         return
-    if risk > MAX_RISK_POINTS:
-        send_telegram_message(f"{typ} signal - NO TRADE: risk {round(risk,2)} points is above {MAX_RISK_POINTS}.\n"
+    if risk > max_risk:
+        send_telegram_message(f"{symbol}: {typ} signal - NO TRADE: risk {round(risk,2)} points is above {max_risk}.\n"
                               f"Price: {price} | SL: {stop}")
-        print(f"No trade: risk {risk} > {MAX_RISK_POINTS}", flush=True)
+        print(f"[{symbol}] No trade: risk {risk} > {max_risk}", flush=True)
         return
 
     side = typ.lower()
-    payload = {"product_id": product_id, "size": TOTAL_LOTS, "side": side,
+    payload = {"product_id": product_id, "size": total_lots, "side": side,
                "order_type": "market_order", "bracket_stop_loss_price": str(stop)}
-    print(f"Placing {typ} {TOTAL_LOTS} lots | price~{price} | SL {stop}", flush=True)
+    print(f"[{symbol}] Placing {typ} {total_lots} lots | price~{price} | SL {stop}", flush=True)
     try:
         r = api("POST", "/v2/orders", payload=payload)
     except Exception as e:
         # The order may have reached the exchange. Do NOT retry; the next loop checks the position.
-        print(f"Entry order error: {type(e).__name__}", flush=True)
-        send_telegram_message(f"Entry order network error ({type(e).__name__}). Check positions on exchange.")
+        print(f"[{symbol}] Entry order error: {type(e).__name__}", flush=True)
+        send_telegram_message(f"{symbol}: Entry order network error ({type(e).__name__}). Check positions on exchange.")
         return
     if r.status_code != 200:
-        print(f"Entry Failed: {r.text}", flush=True)
-        send_telegram_message(f"Entry order FAILED!\n{r.text[:300]}")
+        print(f"[{symbol}] Entry Failed: {r.text}", flush=True)
+        send_telegram_message(f"{symbol}: Entry order FAILED!\n{r.text[:300]}")
         return
-    print(f"Entry Success: {r.text[:300]}", flush=True)
+    print(f"[{symbol}] Entry Success: {r.text[:300]}", flush=True)
 
     time.sleep(3)
     pos = get_position(product_id)
     if not pos or pos[0] == 0 or not pos[1]:
-        send_telegram_message(f"{typ} order sent but position not visible yet. Check the exchange manually.")
+        send_telegram_message(f"{symbol}: {typ} order sent but position not visible yet. Check the exchange manually.")
         return
     size, fill = pos
     real_risk = abs(fill - stop)
     tp_price = round_to_tick(fill + real_risk * RR_TP if typ == "BUY" else fill - real_risk * RR_TP, tick)
 
     tp_text = f"{tp_price}"
-    tp_payload = {"product_id": product_id, "size": TP_LOTS, "side": "sell" if typ == "BUY" else "buy",
+    tp_payload = {"product_id": product_id, "size": tp_lots, "side": "sell" if typ == "BUY" else "buy",
                   "order_type": "limit_order", "limit_price": str(tp_price),
                   "reduce_only": "true", "time_in_force": "gtc"}
     try:
         tr = api("POST", "/v2/orders", payload=tp_payload)
         if tr.status_code != 200:
-            print(f"TP order failed: {tr.text}", flush=True)
-            send_telegram_message(f"TP order FAILED (position still has SL)!\n{tr.text[:300]}")
+            print(f"[{symbol}] TP order failed: {tr.text}", flush=True)
+            send_telegram_message(f"{symbol}: TP order FAILED (position still has SL)!\n{tr.text[:300]}")
             tp_text = "FAILED"
     except Exception as e:
-        print(f"TP order error: {type(e).__name__}", flush=True)
-        send_telegram_message(f"TP order error ({type(e).__name__}). Position has SL only.")
+        print(f"[{symbol}] TP order error: {type(e).__name__}", flush=True)
+        send_telegram_message(f"{symbol}: TP order error ({type(e).__name__}). Position has SL only.")
         tp_text = "ERROR"
 
+    manual_lots = total_lots - tp_lots
     icon = "🟢" if typ == "BUY" else "🔴"
     send_telegram_message(
-        f"{icon} <b>{typ} EXECUTED (Testnet)</b>\nSymbol: <b>{SYMBOL}</b>\n"
+        f"{icon} <b>{typ} EXECUTED (Testnet)</b>\nSymbol: <b>{symbol}</b> | TF: {cfg['tf']}\n"
         f"📌 <b>Trigger:</b> {reason}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"📍 <b>Entry:</b> <code>{fill}</code> | Size: {size}\n"
         f"🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
-        f"🎯 <b>Lot 1 TP (1:{RR_TP}):</b> <code>{tp_text}</code>\n"
-        f"✋ <b>Lot 2:</b> no TP, exit manually")
+        f"🎯 <b>TP {tp_lots} lot (1:{RR_TP}):</b> <code>{tp_text}</code>\n"
+        f"✋ <b>Remaining {manual_lots} lot(s):</b> no TP, exit manually")
 
 # ============ MAIN ENGINE ============
 def init_exchange():
+    """Returns dict: symbol -> state. Symbols missing on testnet are skipped."""
     warned = False
     while True:
         try:
@@ -336,110 +353,104 @@ def init_exchange():
             else:
                 r = api("GET", "/v2/wallet/balances")
                 if r.status_code == 200:
-                    product_id, tick = get_product(SYMBOL)
-                    print(f"Auth OK | {SYMBOL} product_id={product_id} tick={tick}", flush=True)
-                    send_telegram_message(f"<b>API Connected (Testnet)</b>\n{SYMBOL} ID: {product_id}\nRender IP: {get_render_ip()}")
-                    return product_id, tick
-                print(f"Auth Failed: {r.text}", flush=True)
-                if not warned:
-                    send_telegram_message(f"Auth Failed!\n{r.text[:300]}\nRender IP: {get_render_ip()}")
-                    warned = True
+                    states = {}
+                    skipped = []
+                    for sym in SYMBOLS:
+                        try:
+                            product_id, tick = get_product(sym)
+                            states[sym] = {"product_id": product_id, "tick": tick,
+                                           "last_bar": None, "was_in_position": False,
+                                           "pivots_date": None, "pivots": None}
+                            print(f"Auth OK | {sym} product_id={product_id} tick={tick}", flush=True)
+                        except requests.HTTPError as he:
+                            code = he.response.status_code if he.response is not None else None
+                            if code in (400, 404):
+                                skipped.append(sym)
+                                print(f"{sym} not available on testnet -> skipped", flush=True)
+                            else:
+                                raise
+                    if states:
+                        lines = "\n".join(f"{s} ID: {st['product_id']} | TF: {SYMBOLS[s]['tf']}" for s, st in states.items())
+                        msg = f"<b>API Connected (Testnet)</b>\n{lines}\nRender IP: {get_render_ip()}"
+                        if skipped:
+                            msg += f"\nSkipped (not on testnet): {', '.join(skipped)}"
+                        send_telegram_message(msg)
+                        return states
+                    print("No tradable symbols found on testnet", flush=True)
+                else:
+                    print(f"Auth Failed: {r.text}", flush=True)
+                    if not warned:
+                        send_telegram_message(f"Auth Failed!\n{r.text[:300]}\nRender IP: {get_render_ip()}")
+                        warned = True
         except Exception as e:
             print(f"Init error: {type(e).__name__}", flush=True)
         time.sleep(60)
 
+def process_symbol(symbol, st, ds):
+    cfg = SYMBOLS[symbol]
+    product_id = st["product_id"]
+    tick = st["tick"]
+    bar_s = bar_seconds(symbol)
+
+    # New day: fetch pivots and send Standard + Fibonacci levels to Telegram
+    if st["pivots_date"] != ds:
+        d = fetch_prev_daily_ohlc(symbol)
+        if not d:
+            return
+        st["pivots"] = calculate_pivots(d["high"], d["low"], d["close"])
+        st["pivots_date"] = ds
+        send_pivot_levels(symbol, st["pivots"], d)
+    piv = st["pivots"]
+
+    # Position = source of truth (exchange)
+    pos = get_position(product_id)
+    if pos is None:
+        return
+    size, entry_price = pos
+
+    if size != 0:
+        st["was_in_position"] = True
+        opened = get_position_open_date(product_id)
+        if opened and opened < ds:
+            print(f"[{symbol}] Old position from {opened} -> closing at new day", flush=True)
+            send_telegram_message(f"🔁 <b>New day: closing old position</b> {symbol} (opened {opened}, size {size})")
+            close_position(symbol, product_id, size)
+        else:
+            status = "LONG" if size > 0 else "SHORT"
+            print(f"[{symbol}] {status} size {size} @ {entry_price} (no new trade while position is open)", flush=True)
+        return
+
+    # Flat now
+    if st["was_in_position"]:
+        cancel_all_orders(product_id)
+        send_telegram_message(f"✅ <b>Position closed</b> on {symbol}. Leftover orders cancelled. Waiting for next signal.")
+        st["was_in_position"] = False
+
+    candles = fetch_recent_closed(symbol)
+    if len(candles) < 2:
+        return
+
+    prev_bar, cur_bar = candles[-2], candles[-1]
+    bar_time = int(cur_bar["time"])
+
+    if st["last_bar"] == bar_time:
+        print(f"[{symbol}] NEUTRAL (waiting for new {cfg['tf']} candle)", flush=True)
+        return
+    st["last_bar"] = bar_time
+
+    age = int(time.time()) - (bar_time + bar_s)
+    if age > MAX_SIGNAL_AGE_SEC:
+        print(f"[{symbol}] Candle is {age}s old -> not trading on stale candle", flush=True)
+        return
+
+    sig = check_signal(prev_bar, cur_bar, piv)
+    if sig:
+        typ, raw_sl, raw_entry, reason = sig
+        print(f"[{symbol}] Signal {typ} | raw SL {raw_sl} | {reason}", flush=True)
+        execute_signal(symbol, product_id, tick, typ, raw_sl, reason)
+    else:
+        print(f"[{symbol}] No signal on candle {bar_time}", flush=True)
+
 def run_kk_signal_system():
-    print(f"🚀 KK Signal System V3 | {SYMBOL} | TF: {CANDLE_RESOLUTION}", flush=True)
-    send_telegram_message("🚀 <b>KK Signal System V3</b> Started | Testnet auto-trading")
-
-    product_id, tick = init_exchange()
-    pivots_cache = {}
-    last_bar = None
-    was_in_position = False
-
-    while True:
-        try:
-            now_utc = datetime.now(timezone.utc)
-            ds = now_utc.date().isoformat()
-
-            # Weekend: bot fully off
-            if now_utc.weekday() >= 5:
-                print("WEEKEND OFF (bot idle)", flush=True)
-                time.sleep(LOOP_SECONDS)
-                continue
-
-            # New day: fetch pivots and send Standard + Fibonacci levels to Telegram
-            if pivots_cache.get("date") != ds:
-                d = fetch_prev_daily_ohlc(SYMBOL)
-                if not d:
-                    time.sleep(LOOP_SECONDS)
-                    continue
-                pivots_cache = {"date": ds, "pivots": calculate_pivots(d["high"], d["low"], d["close"])}
-                send_pivot_levels(SYMBOL, pivots_cache["pivots"], d)
-            piv = pivots_cache["pivots"]
-
-            # Position = source of truth (exchange)
-            pos = get_position(product_id)
-            if pos is None:
-                time.sleep(LOOP_SECONDS)
-                continue
-            size, entry_price = pos
-
-            if size != 0:
-                was_in_position = True
-                opened = get_position_open_date(product_id)
-                if opened and opened < ds:
-                    print(f"Old position from {opened} -> closing at new day", flush=True)
-                    send_telegram_message(f"🔁 <b>New day: closing old position</b> (opened {opened}, size {size})")
-                    close_position(product_id, size)
-                else:
-                    status = "LONG" if size > 0 else "SHORT"
-                    print(f"[{SYMBOL}] {status} size {size} @ {entry_price} (no new trade while position is open)", flush=True)
-                time.sleep(LOOP_SECONDS)
-                continue
-
-            # Flat now
-            if was_in_position:
-                cancel_all_orders(product_id)
-                send_telegram_message(f"✅ <b>Position closed</b> on {SYMBOL}. Leftover orders cancelled. Waiting for next signal.")
-                was_in_position = False
-
-            candles = fetch_recent_closed(SYMBOL)
-            if len(candles) < 2:
-                time.sleep(LOOP_SECONDS)
-                continue
-
-            prev_bar, cur_bar = candles[-2], candles[-1]
-            bar_time = int(cur_bar["time"])
-
-            if last_bar == bar_time:
-                print(f"[{SYMBOL}] NEUTRAL (waiting for new candle)", flush=True)
-                time.sleep(LOOP_SECONDS)
-                continue
-            last_bar = bar_time
-
-            age = int(time.time()) - (bar_time + BAR_SECONDS)
-            if age > MAX_SIGNAL_AGE_SEC:
-                print(f"[{SYMBOL}] Candle is {age}s old -> not trading on stale candle", flush=True)
-                time.sleep(LOOP_SECONDS)
-                continue
-
-            sig = check_signal(prev_bar, cur_bar, piv)
-            if sig:
-                typ, raw_sl, raw_entry, reason = sig
-                print(f"Signal {typ} | raw SL {raw_sl} | {reason}", flush=True)
-                execute_signal(product_id, tick, typ, raw_sl, reason)
-            else:
-                print(f"[{SYMBOL}] No signal on candle {bar_time}", flush=True)
-
-            print("-" * 40, flush=True)
-            time.sleep(LOOP_SECONDS)
-
-        except Exception as e:
-            print(f"⚠️ Critical Error: {type(e).__name__}: {e}", flush=True)
-            time.sleep(10)
-
-if __name__ == "__main__":
-    threading.Thread(target=run_web_server, daemon=True).start()
-    run_kk_signal_system()
-    
+    tf_text = ", ".join(f"{s} {c['tf']}" for s, c in SYMBOLS.items())
+    print(f"🚀 KK Signal System V3 | {

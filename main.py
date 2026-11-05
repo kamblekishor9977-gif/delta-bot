@@ -206,7 +206,8 @@ def calculate_pivots(h, l, c):
     r2_std = p_std + (h - l)
     s2_std = p_std - (h - l)
     r3_std = h + 2 * (p_std - l)
-    s3_std = h - 2 * (h - l)
+    s3_std = l - 2 * (h - p_std)
+
 
     rng = h - l
     p_fib  = p_std

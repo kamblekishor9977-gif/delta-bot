@@ -453,4 +453,37 @@ def process_symbol(symbol, st, ds):
 
 def run_kk_signal_system():
     tf_text = ", ".join(f"{s} {c['tf']}" for s, c in SYMBOLS.items())
-    print(f"🚀 KK Signal System V3 | {
+    print(f"KK Signal System V3 | {tf_text}", flush=True)
+    send_telegram_message(f"<b>KK Signal System V3</b> Started | Testnet auto-trading\n{tf_text}")
+
+    states = init_exchange()
+
+    while True:
+        try:
+            now_utc = datetime.now(timezone.utc)
+            ds = now_utc.date().isoformat()
+
+            # Weekend: bot fully off
+            if now_utc.weekday() >= 5:
+                print("WEEKEND OFF (bot idle)", flush=True)
+                time.sleep(LOOP_SECONDS)
+                continue
+
+            for symbol, st in states.items():
+                try:
+                    process_symbol(symbol, st, ds)
+                except Exception as e:
+                    print(f"[{symbol}] Error: {type(e).__name__}: {e}", flush=True)
+
+            print("-" * 40, flush=True)
+            time.sleep(LOOP_SECONDS)
+
+        except Exception as e:
+            print(f"Critical Error: {type(e).__name__}: {e}", flush=True)
+            time.sleep(10)
+
+if __name__ == "__main__":
+    threading.Thread(target=run_web_server, daemon=True).start()
+    run_kk_signal_system()
+
+# ===== END OF FILE =====

@@ -198,7 +198,7 @@ def fetch_recent_closed(symbol):
     candles = fetch_candles(symbol, tf, start, end)
     return [c for c in candles if int(c["time"]) + bar_s <= now]
 
-# ============ PIVOT LOGIC (unchanged) ============
+# ============ PIVOT LOGIC ============
 def calculate_pivots(h, l, c):
     p_std  = (h + l + c) / 3.0
     r1_std = (2 * p_std) - l
@@ -207,7 +207,6 @@ def calculate_pivots(h, l, c):
     s2_std = p_std - (h - l)
     r3_std = h + 2 * (p_std - l)
     s3_std = l - 2 * (h - p_std)
-
 
     rng = h - l
     p_fib  = p_std
@@ -266,6 +265,7 @@ def apply_buffer(sl, side):
     if SL_BUFFER_PCT <= 0: return sl
     return sl*(1-SL_BUFFER_PCT/100) if side=="BUY" else sl*(1+SL_BUFFER_PCT/100)
 
+# ===== PART 1 END (भाग 1 संपला) - इथे खाली भाग 2 paste करा =====
 # ============ ORDER EXECUTION ============
 def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     cfg = SYMBOLS[symbol]
@@ -411,14 +411,8 @@ def process_symbol(symbol, st, ds):
 
     if size != 0:
         st["was_in_position"] = True
-        opened = get_position_open_date(product_id)
-        if opened and opened < ds:
-            print(f"[{symbol}] Old position from {opened} -> closing at new day", flush=True)
-            send_telegram_message(f"🔁 <b>New day: closing old position</b> {symbol} (opened {opened}, size {size})")
-            close_position(symbol, product_id, size)
-        else:
-            status = "LONG" if size > 0 else "SHORT"
-            print(f"[{symbol}] {status} size {size} @ {entry_price} (no new trade while position is open)", flush=True)
+        status = "LONG" if size > 0 else "SHORT"
+        print(f"[{symbol}] {status} size {size} @ {entry_price} (no new trade while position is open)", flush=True)
         return
 
     # Flat now
@@ -488,3 +482,5 @@ if __name__ == "__main__":
     run_kk_signal_system()
 
 # ===== END OF FILE =====
+
+                

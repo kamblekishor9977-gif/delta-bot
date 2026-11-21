@@ -19,8 +19,6 @@ TELEGRAM_CHAT_ID   = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 # tf       = candle timeframe used for signals
 SYMBOLS = {
     "BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 500, "tf": "5m"},
-    "ETHUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 25,  "tf": "15m"},
-    "XAUTUSD": {"lots": 4, "tp_lots": 2, "max_risk": 15,  "tf": "15m"},
 }
 
 LOOKBACK_CANDLES   = 10

@@ -4,7 +4,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 
 # ============ CONFIG ============
 DATA_URL = "https://api.india.delta.exchange"        # candles + pivots (production data)
-EXEC_URL = "https://cdn-ind.testnet.deltaex.org"     # orders (testnet / demo account)
+EXEC_URL = "https://api.india.delta.exchange"        # orders (LIVE account)
 
 # All secrets come from Render Environment Variables
 API_KEY            = os.environ.get("DELTA_API_KEY", "").strip()
@@ -26,6 +26,10 @@ RR_TP              = 1        # TP = entry +/- (risk * RR_TP)
 SL_BUFFER_PCT      = 0.0
 MAX_SIGNAL_AGE_SEC = 150      # ignore a signal candle that closed too long ago
 LOOP_SECONDS       = 10
+
+# If SL distance (points) is ABOVE this value: trade only REDUCED_LOTS lot(s), SL only, NO TP (manual exit)
+REDUCE_RISK_POINTS = 200
+REDUCED_LOTS       = 1
 
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
@@ -68,7 +72,7 @@ def get_render_ip():
     except Exception:
         return "IP Not Found"
 
-# ============ DELTA PRIVATE API (testnet) ============
+# ============ DELTA PRIVATE API (live) ============
 def auth_headers(method, path, query="", body=""):
     ts = str(int(time.time()))
     message = method + ts + path + query + body
@@ -92,7 +96,7 @@ def round_to_tick(price, tick):
     return round(round(price / tick) * tick, 8)
 
 def fetch_exec_price(symbol):
-    """Testnet mark price (bracket SL triggers on mark price by default)."""
+    """Live mark price (bracket SL triggers on mark price by default)."""
     try:
         r = requests.get(f"{EXEC_URL}/v2/tickers/{symbol}", timeout=10)
         if r.status_code == 200:
@@ -263,7 +267,6 @@ def apply_buffer(sl, side):
     if SL_BUFFER_PCT <= 0: return sl
     return sl*(1-SL_BUFFER_PCT/100) if side=="BUY" else sl*(1+SL_BUFFER_PCT/100)
 
-# ===== PART 1 END (भाग 1 संपला) - इथे खाली भाग 2 paste करा =====
 # ============ ORDER EXECUTION ============
 def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     cfg = SYMBOLS[symbol]
@@ -273,14 +276,14 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
 
     price = fetch_exec_price(symbol)
     if price is None:
-        send_telegram_message(f"{symbol}: Signal {typ} skipped: testnet price not available.")
+        send_telegram_message(f"{symbol}: Signal {typ} skipped: live price not available.")
         return
 
     stop = round_to_tick(apply_buffer(raw_sl, typ), tick)
     risk = (price - stop) if typ == "BUY" else (stop - price)
 
     if risk <= 0:
-        send_telegram_message(f"{symbol}: {typ} signal skipped: SL {stop} is on the wrong side of testnet price {price}.")
+        send_telegram_message(f"{symbol}: {typ} signal skipped: SL {stop} is on the wrong side of price {price}.")
         print(f"[{symbol}] Skipped: SL {stop} wrong side of {price}", flush=True)
         return
     if risk > max_risk:
@@ -288,6 +291,12 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
                               f"Price: {price} | SL: {stop}")
         print(f"[{symbol}] No trade: risk {risk} > {max_risk}", flush=True)
         return
+
+    # High risk: only REDUCED_LOTS lot(s), SL only, NO TP (manual exit)
+    if risk > REDUCE_RISK_POINTS:
+        total_lots = min(total_lots, REDUCED_LOTS)
+        tp_lots    = 0
+        print(f"[{symbol}] Risk {round(risk,2)} > {REDUCE_RISK_POINTS} -> {total_lots} lot(s), SL only, no TP", flush=True)
 
     side = typ.lower()
     payload = {"product_id": product_id, "size": total_lots, "side": side,
@@ -312,38 +321,46 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
         send_telegram_message(f"{symbol}: {typ} order sent but position not visible yet. Check the exchange manually.")
         return
     size, fill = pos
-    real_risk = abs(fill - stop)
-    tp_price = round_to_tick(fill + real_risk * RR_TP if typ == "BUY" else fill - real_risk * RR_TP, tick)
 
-    tp_text = f"{tp_price}"
-    tp_payload = {"product_id": product_id, "size": tp_lots, "side": "sell" if typ == "BUY" else "buy",
-                  "order_type": "limit_order", "limit_price": str(tp_price),
-                  "reduce_only": "true", "time_in_force": "gtc"}
-    try:
-        tr = api("POST", "/v2/orders", payload=tp_payload)
-        if tr.status_code != 200:
-            print(f"[{symbol}] TP order failed: {tr.text}", flush=True)
-            send_telegram_message(f"{symbol}: TP order FAILED (position still has SL)!\n{tr.text[:300]}")
-            tp_text = "FAILED"
-    except Exception as e:
-        print(f"[{symbol}] TP order error: {type(e).__name__}", flush=True)
-        send_telegram_message(f"{symbol}: TP order error ({type(e).__name__}). Position has SL only.")
-        tp_text = "ERROR"
+    tp_text = "none"
+    if tp_lots > 0:
+        real_risk = abs(fill - stop)
+        tp_price = round_to_tick(fill + real_risk * RR_TP if typ == "BUY" else fill - real_risk * RR_TP, tick)
+        tp_text = f"{tp_price}"
+        tp_payload = {"product_id": product_id, "size": tp_lots, "side": "sell" if typ == "BUY" else "buy",
+                      "order_type": "limit_order", "limit_price": str(tp_price),
+                      "reduce_only": "true", "time_in_force": "gtc"}
+        try:
+            tr = api("POST", "/v2/orders", payload=tp_payload)
+            if tr.status_code != 200:
+                print(f"[{symbol}] TP order failed: {tr.text}", flush=True)
+                send_telegram_message(f"{symbol}: TP order FAILED (position still has SL)!\n{tr.text[:300]}")
+                tp_text = "FAILED"
+        except Exception as e:
+            print(f"[{symbol}] TP order error: {type(e).__name__}", flush=True)
+            send_telegram_message(f"{symbol}: TP order error ({type(e).__name__}). Position has SL only.")
+            tp_text = "ERROR"
 
     manual_lots = total_lots - tp_lots
     icon = "🟢" if typ == "BUY" else "🔴"
+    if tp_lots > 0:
+        tp_line = f"🎯 <b>TP {tp_lots} lot (1:{RR_TP}):</b> <code>{tp_text}</code>\n"
+        manual_line = f"✋ <b>Remaining {manual_lots} lot(s):</b> no TP, exit manually"
+    else:
+        tp_line = f"🎯 <b>TP:</b> none (SL distance above {REDUCE_RISK_POINTS} points)\n"
+        manual_line = f"✋ <b>{manual_lots} lot(s):</b> only SL active, exit manually"
     send_telegram_message(
-        f"{icon} <b>{typ} EXECUTED (Testnet)</b>\nSymbol: <b>{symbol}</b> | TF: {cfg['tf']}\n"
+        f"{icon} <b>{typ} EXECUTED (LIVE)</b>\nSymbol: <b>{symbol}</b> | TF: {cfg['tf']}\n"
         f"📌 <b>Trigger:</b> {reason}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"📍 <b>Entry:</b> <code>{fill}</code> | Size: {size}\n"
         f"🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
-        f"🎯 <b>TP {tp_lots} lot (1:{RR_TP}):</b> <code>{tp_text}</code>\n"
-        f"✋ <b>Remaining {manual_lots} lot(s):</b> no TP, exit manually")
+        f"{tp_line}"
+        f"{manual_line}")
 
 # ============ MAIN ENGINE ============
 def init_exchange():
-    """Returns dict: symbol -> state. Symbols missing on testnet are skipped."""
+    """Returns dict: symbol -> state. Symbols not found on the exchange are skipped."""
     warned = False
     while True:
         try:
@@ -365,17 +382,17 @@ def init_exchange():
                             code = he.response.status_code if he.response is not None else None
                             if code in (400, 404):
                                 skipped.append(sym)
-                                print(f"{sym} not available on testnet -> skipped", flush=True)
+                                print(f"{sym} not found on exchange -> skipped", flush=True)
                             else:
                                 raise
                     if states:
                         lines = "\n".join(f"{s} ID: {st['product_id']} | TF: {SYMBOLS[s]['tf']}" for s, st in states.items())
-                        msg = f"<b>API Connected (Testnet)</b>\n{lines}\nRender IP: {get_render_ip()}"
+                        msg = f"<b>API Connected (LIVE)</b>\n{lines}\nRender IP: {get_render_ip()}"
                         if skipped:
-                            msg += f"\nSkipped (not on testnet): {', '.join(skipped)}"
+                            msg += f"\nSkipped (symbol not found): {', '.join(skipped)}"
                         send_telegram_message(msg)
                         return states
-                    print("No tradable symbols found on testnet", flush=True)
+                    print("No tradable symbols found", flush=True)
                 else:
                     print(f"Auth Failed: {r.text}", flush=True)
                     if not warned:
@@ -447,7 +464,7 @@ def process_symbol(symbol, st, ds):
 def run_kk_signal_system():
     tf_text = ", ".join(f"{s} {c['tf']}" for s, c in SYMBOLS.items())
     print(f"KK Signal System V3 | {tf_text}", flush=True)
-    send_telegram_message(f"<b>KK Signal System V3</b> Started | Testnet auto-trading\n{tf_text}")
+    send_telegram_message(f"<b>KK Signal System V3</b> Started | LIVE auto-trading\n{tf_text}")
 
     states = init_exchange()
 
@@ -480,5 +497,3 @@ if __name__ == "__main__":
     run_kk_signal_system()
 
 # ===== END OF FILE =====
-
-                

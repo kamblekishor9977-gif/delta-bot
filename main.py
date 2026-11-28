@@ -31,6 +31,9 @@ LOOP_SECONDS       = 10
 REDUCE_RISK_POINTS = 200
 REDUCED_LOTS       = 1
 
+# R-multiple alerts: first alert at this level, then every next whole level (no upper limit)
+R_ALERT_START = 2
+
 RES_SECONDS = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,
                "1h":3600,"2h":7200,"4h":14400,"6h":21600,"1d":86400}
 
@@ -136,6 +139,22 @@ def get_position_open_date(product_id):
         print(f"Position date error: {type(e).__name__}", flush=True)
     return None
 
+def get_stop_loss_price(product_id):
+    """Reads the open stop-loss order from the exchange. Returns float or None."""
+    try:
+        r = api("GET", "/v2/orders", query=f"?product_ids={product_id}&states=open,pending&page_size=50")
+        if r.status_code != 200:
+            print(f"Open orders HTTP {r.status_code}: {r.text[:300]}", flush=True)
+            return None
+        for o in r.json().get("result") or []:
+            if o.get("stop_order_type") == "stop_loss_order":
+                p = o.get("stop_price") or o.get("bracket_stop_loss_price")
+                if p:
+                    return float(p)
+    except Exception as e:
+        print(f"Open orders error: {type(e).__name__}", flush=True)
+    return None
+
 def cancel_all_orders(product_id):
     try:
         payload = {"product_id": product_id, "cancel_limit_orders": "true",
@@ -161,7 +180,6 @@ def close_position(symbol, product_id, size):
         print(f"[{symbol}] Close error: {type(e).__name__}", flush=True)
         send_telegram_message(f"{symbol}: Close position error: {type(e).__name__}")
     return False
-
 # ============ DATA FETCH (production candles) ============
 def fetch_candles(symbol, resolution, start_ts, end_ts):
     url = f"{DATA_URL}/v2/history/candles"
@@ -269,6 +287,7 @@ def apply_buffer(sl, side):
 
 # ============ ORDER EXECUTION ============
 def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
+    """Returns {"risk": 1R in points} if the position was opened and visible, else None."""
     cfg = SYMBOLS[symbol]
     total_lots = cfg["lots"]
     tp_lots    = cfg["tp_lots"]
@@ -277,7 +296,7 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     price = fetch_exec_price(symbol)
     if price is None:
         send_telegram_message(f"{symbol}: Signal {typ} skipped: live price not available.")
-        return
+        return None
 
     stop = round_to_tick(apply_buffer(raw_sl, typ), tick)
     risk = (price - stop) if typ == "BUY" else (stop - price)
@@ -285,12 +304,12 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     if risk <= 0:
         send_telegram_message(f"{symbol}: {typ} signal skipped: SL {stop} is on the wrong side of price {price}.")
         print(f"[{symbol}] Skipped: SL {stop} wrong side of {price}", flush=True)
-        return
+        return None
     if risk > max_risk:
         send_telegram_message(f"{symbol}: {typ} signal - NO TRADE: risk {round(risk,2)} points is above {max_risk}.\n"
                               f"Price: {price} | SL: {stop}")
         print(f"[{symbol}] No trade: risk {risk} > {max_risk}", flush=True)
-        return
+        return None
 
     # High risk: only REDUCED_LOTS lot(s), SL only, NO TP (manual exit)
     if risk > REDUCE_RISK_POINTS:
@@ -308,18 +327,18 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
         # The order may have reached the exchange. Do NOT retry; the next loop checks the position.
         print(f"[{symbol}] Entry order error: {type(e).__name__}", flush=True)
         send_telegram_message(f"{symbol}: Entry order network error ({type(e).__name__}). Check positions on exchange.")
-        return
+        return None
     if r.status_code != 200:
         print(f"[{symbol}] Entry Failed: {r.text}", flush=True)
         send_telegram_message(f"{symbol}: Entry order FAILED!\n{r.text[:300]}")
-        return
+        return None
     print(f"[{symbol}] Entry Success: {r.text[:300]}", flush=True)
 
     time.sleep(3)
     pos = get_position(product_id)
     if not pos or pos[0] == 0 or not pos[1]:
         send_telegram_message(f"{symbol}: {typ} order sent but position not visible yet. Check the exchange manually.")
-        return
+        return None
     size, fill = pos
 
     tp_text = "none"
@@ -357,6 +376,47 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
         f"🛑 <b>Stop Loss:</b> <code>{stop}</code>\n"
         f"{tp_line}"
         f"{manual_line}")
+    return {"risk": abs(fill - stop)}
+
+# ============ R-MULTIPLE ALERTS ============
+def reset_r_state(st):
+    st["r_unit"] = None
+    st["max_r_alerted"] = 0
+    st["r_fail_count"] = 0
+    st["r_warned"] = False
+
+def check_r_alerts(symbol, st, product_id, size, entry_price):
+    """Telegram alert once per whole R level (2R, 3R, 4R ...). No upper limit. Alert only, no orders."""
+    for k, v in (("r_unit", None), ("max_r_alerted", 0), ("r_fail_count", 0), ("r_warned", False)):
+        st.setdefault(k, v)
+    if not entry_price:
+        return
+    if st["r_unit"] is None:
+        sl = get_stop_loss_price(product_id)
+        if sl is None:
+            st["r_fail_count"] += 1
+            if st["r_fail_count"] >= 3 and not st["r_warned"]:
+                st["r_warned"] = True
+                send_telegram_message(f"{symbol}: SL order not found, R alerts off for this position.")
+            return
+        unit = abs(entry_price - sl)
+        if unit <= 0:
+            return
+        st["r_unit"] = unit
+
+    price = fetch_exec_price(symbol)
+    if price is None:
+        return
+    move = (price - entry_price) if size > 0 else (entry_price - price)
+    level = int(move / st["r_unit"])
+    if level >= R_ALERT_START and level > st["max_r_alerted"]:
+        st["max_r_alerted"] = level
+        side_txt = "LONG" if size > 0 else "SHORT"
+        send_telegram_message(
+            f"🚀 <b>{symbol} {side_txt} reached {level}R</b>\n"
+            f"Mark price: <code>{price}</code>\n"
+            f"Entry: <code>{entry_price}</code> | 1R = {round(st['r_unit'], 2)} points\n"
+            f"Position still open. Exit manually when you want.")
 
 # ============ MAIN ENGINE ============
 def init_exchange():
@@ -376,7 +436,9 @@ def init_exchange():
                             product_id, tick = get_product(sym)
                             states[sym] = {"product_id": product_id, "tick": tick,
                                            "last_bar": None, "was_in_position": False,
-                                           "pivots_date": None, "pivots": None}
+                                           "pivots_date": None, "pivots": None,
+                                           "r_unit": None, "max_r_alerted": 0,
+                                           "r_fail_count": 0, "r_warned": False}
                             print(f"Auth OK | {sym} product_id={product_id} tick={tick}", flush=True)
                         except requests.HTTPError as he:
                             code = he.response.status_code if he.response is not None else None
@@ -428,9 +490,14 @@ def process_symbol(symbol, st, ds):
         st["was_in_position"] = True
         status = "LONG" if size > 0 else "SHORT"
         print(f"[{symbol}] {status} size {size} @ {entry_price} (no new trade while position is open)", flush=True)
+        try:
+            check_r_alerts(symbol, st, product_id, size, entry_price)
+        except Exception as e:
+            print(f"[{symbol}] R alert error: {type(e).__name__}", flush=True)
         return
 
-    # Flat now
+    # Flat now: forget R state so the next position starts fresh
+    reset_r_state(st)
     if st["was_in_position"]:
         cancel_all_orders(product_id)
         send_telegram_message(f"✅ <b>Position closed</b> on {symbol}. Leftover orders cancelled. Waiting for next signal.")
@@ -457,7 +524,10 @@ def process_symbol(symbol, st, ds):
     if sig:
         typ, raw_sl, raw_entry, reason = sig
         print(f"[{symbol}] Signal {typ} | raw SL {raw_sl} | {reason}", flush=True)
-        execute_signal(symbol, product_id, tick, typ, raw_sl, reason)
+        res = execute_signal(symbol, product_id, tick, typ, raw_sl, reason)
+        if res:
+            st["r_unit"] = res["risk"]
+            st["max_r_alerted"] = 0
     else:
         print(f"[{symbol}] No signal on candle {bar_time}", flush=True)
 

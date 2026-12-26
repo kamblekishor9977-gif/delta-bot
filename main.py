@@ -338,28 +338,29 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     time.sleep(3)
     pos = get_position(product_id)
     if not pos or pos[0] == 0 or not pos[1]:
-    send_telegram_message(f"{symbol}: {typ} order sent but position not visible yet. Check the exchange manually.")
-    return None
-size, fill = pos
-rr = cfg.get("rr_tp", RR_TP)
-tp_text = "none"
-if tp_lots > 0:
-    real_risk = abs(fill - stop)
-    tp_price = round_to_tick(fill + real_risk * rr if typ == "BUY" else fill - real_risk * rr, tick)
-    tp_text = f"{tp_price}"
-    tp_payload = {"product_id": product_id, "size": tp_lots, "side": "sell" if typ == "BUY" else "buy",
-                  "order_type": "limit_order", "limit_price": str(tp_price),
-                  "reduce_only": "true", "time_in_force": "gtc"}
-    try:
-    tr = api("POST", "/v2/orders", payload=tp_payload)
-    if tr.status_code != 200:
-        print(f"[{symbol}] TP order failed: {tr.text}", flush=True)
-        send_telegram_message(f"{symbol}: TP order FAILED (position still has SL)!\n{tr.text[:300]}")
-        tp_text = "FAILED"
-except Exception as e:
-    print(f"[{symbol}] TP order error: {type(e).__name__}", flush=True)
-    send_telegram_message(f"{symbol}: TP order error ({type(e).__name__}). Position has SL only.")
-    tp_text = "ERROR"
+        send_telegram_message(f"{symbol}: {typ} order sent but position not visible yet. Check the exchange manually.")
+        return None
+    size, fill = pos
+    rr = cfg.get("rr_tp", RR_TP)
+    tp_text = "none"
+    if tp_lots > 0:
+        real_risk = abs(fill - stop)
+        tp_price = round_to_tick(fill + real_risk * rr if typ == "BUY" else fill - real_risk * rr, tick)
+        tp_text = f"{tp_price}"
+        tp_payload = {"product_id": product_id, "size": tp_lots, "side": "sell" if typ == "BUY" else "buy",
+                      "order_type": "limit_order", "limit_price": str(tp_price),
+                      "reduce_only": "true", "time_in_force": "gtc"}
+        try:
+            tr = api("POST", "/v2/orders", payload=tp_payload)
+            if tr.status_code != 200:
+                print(f"[{symbol}] TP order failed: {tr.text}", flush=True)
+                send_telegram_message(f"{symbol}: TP order FAILED (position still has SL)!\n{tr.text[:300]}")
+                tp_text = "FAILED"
+        except Exception as e:
+            print(f"[{symbol}] TP order error: {type(e).__name__}", flush=True)
+            send_telegram_message(f"{symbol}: TP order error ({type(e).__name__}). Position has SL only.")
+            tp_text = "ERROR"
+
     manual_lots = total_lots - tp_lots
     icon = "🟢" if typ == "BUY" else "🔴"
     if tp_lots > 0:

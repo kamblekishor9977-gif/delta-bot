@@ -24,7 +24,7 @@ SYMBOLS = {
 }
 
 LOOKBACK_CANDLES   = 10
-RR_TP              = 1:2        # TP = entry +/- (risk * RR_TP)
+RR_TP              = 2        # TP = entry +/- (risk * RR_TP)
 SL_BUFFER_PCT      = 0.0
 MAX_SIGNAL_AGE_SEC = 150      # ignore a signal candle that closed too long ago
 LOOP_SECONDS       = 10

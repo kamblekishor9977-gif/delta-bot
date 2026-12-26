@@ -19,12 +19,12 @@ TELEGRAM_CHAT_ID   = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 # tf       = candle timeframe used for signals
 SYMBOLS = {
     "BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 300, "tf": "5m"},
-    #"XAUTUSD": {"lots": 10, "tp_lots": 5, "max_risk": 15, "tf": "5m"},
+    "XAUTUSD": {"lots": 10, "tp_lots": 10, "max_risk": 10, "tf": "15m"},
     
 }
 
 LOOKBACK_CANDLES   = 10
-RR_TP              = 1        # TP = entry +/- (risk * RR_TP)
+RR_TP              = 1:2        # TP = entry +/- (risk * RR_TP)
 SL_BUFFER_PCT      = 0.0
 MAX_SIGNAL_AGE_SEC = 150      # ignore a signal candle that closed too long ago
 LOOP_SECONDS       = 10

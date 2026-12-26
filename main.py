@@ -18,9 +18,8 @@ TELEGRAM_CHAT_ID   = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 # max_risk = skip trade if |price - SL| is bigger (in points)
 # tf       = candle timeframe used for signals
 SYMBOLS = {
-    "BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 300, "tf": "5m"},
-    "XAUTUSD": {"lots": 10, "tp_lots": 10, "max_risk": 10, "tf": "15m"},
-    
+    "BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 300, "tf": "5m", "rr_tp": 1},
+    "XAUTUSD": {"lots": 10, "tp_lots": 10, "max_risk": 10, "tf": "15m", "rr_tp": 2},
 }
 
 LOOKBACK_CANDLES   = 10
@@ -343,11 +342,12 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
         return None
     size, fill = pos
 
-    tp_text = "none"
-    if tp_lots > 0:
-        real_risk = abs(fill - stop)
-        tp_price = round_to_tick(fill + real_risk * RR_TP if typ == "BUY" else fill - real_risk * RR_TP, tick)
-        tp_text = f"{tp_price}"
+    rr = cfg.get("rr_tp", RR_TP)
+tp_text = "none"
+if tp_lots > 0:
+    real_risk = abs(fill - stop)
+    tp_price = round_to_tick(fill + real_risk * rr if typ == "BUY" else fill - real_risk * rr, tick)
+    tp_text = f"{tp_price}"
         tp_payload = {"product_id": product_id, "size": tp_lots, "side": "sell" if typ == "BUY" else "buy",
                       "order_type": "limit_order", "limit_price": str(tp_price),
                       "reduce_only": "true", "time_in_force": "gtc"}
@@ -365,7 +365,7 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     manual_lots = total_lots - tp_lots
     icon = "🟢" if typ == "BUY" else "🔴"
     if tp_lots > 0:
-        tp_line = f"🎯 <b>TP {tp_lots} lot (1:{RR_TP}):</b> <code>{tp_text}</code>\n"
+        tp_line = f"🎯 <b>TP {tp_lots} lot (1:{rr}):</b> <code>{tp_text}</code>\n"
         manual_line = f"✋ <b>Remaining {manual_lots} lot(s):</b> no TP, exit manually"
     else:
         tp_line = f"🎯 <b>TP:</b> none (SL distance above {REDUCE_RISK_POINTS} points)\n"

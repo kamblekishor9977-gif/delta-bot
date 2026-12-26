@@ -341,7 +341,6 @@ def execute_signal(symbol, product_id, tick, typ, raw_sl, reason):
     send_telegram_message(f"{symbol}: {typ} order sent but position not visible yet. Check the exchange manually.")
     return None
 size, fill = pos
-
 rr = cfg.get("rr_tp", RR_TP)
 tp_text = "none"
 if tp_lots > 0:

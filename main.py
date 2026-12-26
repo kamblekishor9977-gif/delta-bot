@@ -30,7 +30,7 @@ MAX_SIGNAL_AGE_SEC = 150      # ignore a signal candle that closed too long ago
 LOOP_SECONDS       = 10
 
 # If SL distance (points) is ABOVE this value: trade only REDUCED_LOTS lot(s), SL only, NO TP (manual exit)
-REDUCE_RISK_POINTS = 200
+REDUCE_RISK_POINTS = 150
 REDUCED_LOTS       = 1
 
 # R-multiple alerts: first alert at this level, then every next whole level (no upper limit)

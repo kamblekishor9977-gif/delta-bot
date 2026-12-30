@@ -18,8 +18,8 @@ TELEGRAM_CHAT_ID   = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 # max_risk = skip trade if |price - SL| is bigger (in points)
 # tf       = candle timeframe used for signals
 SYMBOLS = {
-    #"BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 300, "tf": "5m", "rr_tp": 1},
-    "XAUTUSD": {"lots": 8, "tp_lots": 8, "max_risk": 10, "tf": "15m", "rr_tp": 2},
+    "BTCUSD":  {"lots": 2, "tp_lots": 1, "max_risk": 300, "tf": "5m", "rr_tp": 1},
+    "XAUTUSD": {"lots": 8, "tp_lots": 8, "max_risk": 10, "tf": "5m", "rr_tp": 2},
 }
 
 LOOKBACK_CANDLES   = 10
